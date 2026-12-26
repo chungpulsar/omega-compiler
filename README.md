@@ -1,8 +1,8 @@
 # omega-compiler
 
-`omc` (`v2.0.3`) is a standalone, self-hosted compiler (MIT-licensed) that cold-bootstraps from a 408-byte AArch64 seed (or a 328-byte x86-64 seed) using only POSIX `sh` and `printf`. It compiles Omega source, along with bounded fail-closed subsets of C, Python, Rust, Go, Zig, JavaScript, CUDA, and Lean 4, directly to native CPU executables, WebAssembly, SPIR-V, WGSL, and GPU machine code without LLVM, GCC, or the CUDA toolkit.
+`omc` (`v2.0.3`) is a self-contained, MIT-licensed compiler that builds itself from a 408-byte AArch64 seed (or a 328-byte x86-64 seed) using only POSIX `sh` and `printf`. It is built for quiet technical independence: one small, readable toolchain you can inspect from first byte to final binary and carry forward on your own hardware.
 
-The standalone compiler ships as a single executable (`7.16 MiB` on Linux AArch64, `7.35 MiB` on Apple Silicon macOS, `8.38 MiB` on Linux x86-64) with embedded hardware target tables, an SM121 disassembler and cubin inspector, a read-only GPU probe (`--gpu-doctor`), and 34 built-in tools and driver utilities (`--build-app`).
+`omc` compiles Omega source, along with bounded fail-closed subsets of several common source syntaxes, directly to native CPU executables, WebAssembly, SPIR-V, WGSL, and GPU machine code. Each platform ships as a single executable (`7.16 MiB` on Linux AArch64, `7.35 MiB` on Apple Silicon macOS, `8.38 MiB` on Linux x86-64) with embedded target tables, an SM121 disassembler and binary inspector, a read-only hardware probe (`--gpu-doctor`), and 34 built-in tools (`--build-app`).
 
 ---
 
@@ -122,7 +122,7 @@ All three print `SEMANTIC_ID=227c8f852b8b2ff085a942568fa64e2df296972564a87b9480e
 
 ## GPU Codegen and NVIDIA DGX Spark Driver
 
-On NVIDIA DGX Spark (Blackwell GB10, `sm_121`), `omc` compiles host CPU code, 128-bit SM121 SASS, static hazard/latency checks, and GPU submission logic into a single static ELF binary without `nvcc`, `ptxas`, or CUDA userspace libraries.
+On NVIDIA DGX Spark (Blackwell GB10, `sm_121`), `omc` compiles host CPU code, 128-bit SM121 SASS, static hazard/latency checks, and GPU submission logic directly into a single static ELF binary.
 
 ```text
 Single .om / .cu source
@@ -251,8 +251,8 @@ bash seed/omc/gate-release-strict.sh --repo-root . --omc ./seed/out/omc --gb10 -
 
 ## Scope and Limitations
 
-- **Bounded external language subsets:** `--mode c|python|rust|go|zig|js|cuda|lean` and `--lang-spec` do not claim full compliance with ISO C, CPython, `rustc`, Go, Zig, ECMAScript, NVCC, or Lean 4. They target scalar integer/float functions (plus parsed-AST elementwise CUDA `__global__` kernels and bounded Lean theorems) and reject unsupported constructs fail-closed.
-- **Standalone entry points:** External-mode standalone executables use a uniform integer-returning `main` signature (differing from standard Rust, Go, Zig, or top-level Python script conventions).
+- **Bounded source-mode subsets:** `--mode c|python|rust|go|zig|js|cuda|lean` and `--lang-spec` implement a focused, self-contained subset covering scalar integer/float functions, parsed-AST elementwise `__global__` kernels, and bounded equational specifications. Constructs outside this subset are rejected fail-closed with a source diagnostic.
+- **Standalone entry points:** External-mode standalone executables use a uniform integer-returning `main` signature.
 - **Windows:** No native `.exe` compiler is shipped; Windows users run the Linux x86-64 binary inside WSL 2.
 - **Linux-only runtime apps:** GPU driver utilities and ELF64 shared-library tools (`driver spark`, `bridge-shlib`, `amd-kfd-launch`, `intel-xe3-launch`) use Linux syscalls and are rejected on macOS.
 - **Model weights:** Built-in LLM and diffusion apps do not bundle weights; users supply their own weight files.
