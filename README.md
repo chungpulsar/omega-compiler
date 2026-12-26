@@ -1,112 +1,150 @@
 # omega-compiler
 
-> **The compiler is the intelligence and it always has been.**
+`omc` (`v2.0.3`) is a standalone, self-hosted compiler (MIT-licensed) that cold-bootstraps from a 408-byte AArch64 seed (or a 328-byte x86-64 seed) using only POSIX `sh` and `printf`. It compiles Omega source, along with bounded fail-closed subsets of C, Python, Rust, Go, Zig, JavaScript, CUDA, and Lean 4, directly to native CPU executables, WebAssembly, SPIR-V, WGSL, and GPU machine code without LLVM, GCC, or the CUDA toolkit.
 
-## Omega 2.0: The Realized UNCOL
-
-![Omega 2.0 GPU-Native Pure Seeded Omega compiler and NVIDIA DGX Spark Blackwell GB10 driver, hero photograph rendered natively on Blackwell GB10 via Pure Seeded Omega omega-sd-worker-gb10](docs/img/launch/32-Omega-2-0-Hero.jpg)
-
-In 1958, Melvin Conway and the SHARE committee defined **UNCOL**: `M` front ends targeting `N` machines through one shared intermediate fabric instead of `M x N` incompatible compiler silos. **Omega 2.0 (`omc`, `v2.0.0`) closes that 68-year loop symmetrically on both ends inside one `6.95 MiB` MIT-licensed binary cold-bootstrapped from a 408-byte seed in `2.80 s` (`2,800 ms`):**
-- **Any Language In:** **20 built-in front ends** (including **C, Python, Rust, Go, Zig, JavaScript, CUDA, Lean 4**, and all 12 Omega/IR/MLIR modes) PLUS runtime **`--lang-spec <spec.tsv>`** (`--print-langs`) so `omc` digests external languages like Lua and Swift without recompiling `omc` -> **11-way byte-identical canonical `OSC1IR` & SHA-256 `SEMANTIC_ID`**, faithful parsed-AST ordered-cast signed/unsigned CUDA `__global__` lowering (`vecadd` signed `int n` -> `ISETP.GE.AND` / `OpSLessThan`, `vecadd_un` unsigned `uint32_t n` and explicit integer casts -> `ISETP.GE.U32.AND` / `OpULessThan`, canonical SPIR-V index addressing + width-aware C11 mixed-width widening, `vecsub`, `vecmul`, `vecrev`, `axpy` -> real SM121 SASS/cubin, validated 32-bit WGSL refusing 64-bit casts `rc=61`, `spirv-val`/`spirv-dis`-verified SPIR-V, and 12-pair trap-free modulo & short-circuit integer WASM), and Lean 4 `theorem` -> zero-axiom Evidentia `OMEV02` `.evp`.
-- **Any Hardware Out:** `ΩIR` + embedded `chips.tsv` (`--print-chips`) + `OMMP01` Poly-Silicon Chameleon -> **17 CPU, Web, ML, and GPU targets** + **8 direct single-file NVIDIA/AMD/Intel drivers** (replacing CUDA on NVIDIA DGX Spark GB10 through the GSP) + **34 built-in native apps** (including bidirectional C `.so` bridge `bridge-shlib`/`bridge-native`/`bridge-toc`). Nothing sits next to `omc`.
-
-**Your coding agent can now write Pure Omega code (or feed C, Python, Rust, Go, Zig, JavaScript, CUDA, or Lean 4) to talk directly to DGX Spark GB10 through the GSP.**
+The standalone compiler ships as a single executable (`7.16 MiB` on Linux AArch64, `7.35 MiB` on Apple Silicon macOS, `8.38 MiB` on Linux x86-64) with embedded hardware target tables, an SM121 disassembler and cubin inspector, a read-only GPU probe (`--gpu-doctor`), and 34 built-in tools and driver utilities (`--build-app`).
 
 ---
 
-## What It Is, How We Do It, and How to Set Up Your Coding Agent
+## Quick Start (`v2.0.3`)
 
-### What Omega 2.0 Is
+### Option 1: Prebuilt binary
 
-Omega 2.0 (`omc`, `v2.0.0`) is one standalone **`6.95 MiB`** MIT-licensed compiler binary (`7,285,292` B in the `omega-mv` reference build) cold-bootstrapped from an auditable 408-byte seed in `2.80 s` (`2,800 ms`). It replaces the multi-gigabyte CUDA compiler, developer toolkit, and userspace driver stack on NVIDIA DGX Spark (Blackwell GB10) while unifying **20+ input languages** (`--mode` plus runtime `--lang-spec <spec.tsv>`) with **17 hardware targets** (`--target` plus `--print-chips`), with **34 native applications** built directly inside `omc` so nothing needs to sit next to it.
+Download the archive for your platform, verify `SHA256SUMS.txt`, and run `--gpu-doctor` (read-only hardware probe):
 
-### How We Do It (4 Concrete Steps)
-
-1. **Direct 128-bit Blackwell SM121 SASS and compile-time silicon proofs inside `omc`:** Feed Pure Seeded Omega or C, Python, Rust, Go, Zig, JavaScript, CUDA (`__device__` and parsed-AST `__global__`), Lean 4, or a runtime `--lang-spec` language into `omc` -> identical canonical `OSC1IR` and SHA-256 `SEMANTIC_ID`, direct 128-bit SM121 SASS emission, compile-time address-WAR checks (`sm121_addresses.om`), hardware latency floors (`>= 6` cyc ALU, `>= 22` cyc BF16 `HMMA`, `>= 29` cyc NVFP4 `OMMA.SF`), and SHA-256 / 96-byte `OM3C01` / `HXP1` seals.
-2. **Mode A (`driver spark`, stock DGX Spark Ubuntu with no reboot):** A single `.om` file compiles host CPU machine code, SM121 SASS, a 384-byte `QMDv5` descriptor, `CB0`, GPFIFO pushbuffers, and direct Linux NVRM/UVM ioctls to the RISC-V GSP usermode doorbell (`+0x90`) into one `~70-100 KB` static ELF in `5-11 ms`.
-3. **Mode B (`omc --build-app spark-vfio-boot` and `spark-vfio-compute`, direct Linux VFIO + ARM SMMUv3 -> GSP-RM):** Uses an opt-in in-memory early-initrd ACPI IORT `RMR_NODE idx=50` patch (no UEFI NVRAM or SPI flash writes), 9 MSI-X vectors, the 868-byte SEC2 `COTv2` packet booting the host's signed `gsp_ga10x.bin`, GSP-RM RPC rings, 5-level Blackwell GMMU VER3 page tables (`PCF=0x11`), and direct BAR0 doorbell (`0x00BB0090`) behind fail-closed anti-FLR checks and shared custody quarantine.
-4. **34 embedded apps, multi-vendor GPUs, and bidirectional C `.so` bridge:** Materialize AMD (`driver amd-kfd`, `gfx942`), Intel (`driver intel-xe`, `Xe2`/`Xe3`), Blackwell Ultra B300 (`sm_103`), Hopper (`sm_90`), WebGPU/SPIR-V/WASM, bidirectional ELF64 `.so` linking (`bridge-shlib`), Omega Diffusion (Image, HyperLoRA, 60fps Video, 48 kHz Sound), and the native GB10 LLM engine directly from an empty directory via `omc --build-app <name>`.
-
-### What to Do With Your Coding Agent (60-Second Setup)
-
-Works out of the box with **Claude Code, Codex, Gemini CLI, Cursor, or Antigravity (AGY)**.
-
-1. **Give your agent 1 binary + 3 docs:**
-   - **Prebuilt binary-only tarball (Path A):** Unpack `omega-compiler-2.0.3-<platform>.tar.gz` (`omc` alone runs `--gpu-doctor`, `--target sm121`/`sm103`, `--disasm sm121`, `--inspect-cubin`, inline `--mode` UNCOL, and all 34 `--build-app` apps from an empty directory).
-   - **Source checkout or `omega-seed-2.0.3.tar.gz` (Path B):** Adds the 3 reference docs right beside `omc`: [`docs/SPARK-GPU-DRIVER.md`](docs/SPARK-GPU-DRIVER.md), [`docs/PROMPT-KIT.md`](docs/PROMPT-KIT.md), and [`docs/one_layer/OMEGESE.md`](docs/one_layer/OMEGESE.md) (plus `examples/spark/` and `examples/uncol/`).
-   - No IDE plugins, Python virtualenv, or CUDA SDK are required (optional `omega-mcp` is available if you already run MCP servers).
-2. **Have your agent run the 4-step self-verification loop on every change:**
-   - **(i) Probe silicon safely:** `./omc --gpu-doctor` (read-only check across NVRM/GSP, VFIO/IORT, AMD `/dev/kfd`, and Intel `/dev/dri/renderD*`).
-   - **(ii) Compile with structured diagnostics:** `OMC_DIAGNOSTICS=1 ./omc --out prog < prog.om` (use `OMC_DIAGNOSTICS=2` / `OMC_RECEIPT=1` or `--mode cuda|c|python|rust|go|zig|js|lean` / `--lang-spec <spec.tsv>`).
-   - **(iii) Inspect emitted GPU machine code:** `./omc --disasm sm121 --pairs < k.sass` and `./omc --inspect-cubin < k.cubin`.
-   - **(iv) Prove offline before touching hardware:** Always run `./prog --host-only` (exit `0`, no GPU opens) before running `./prog --run` on physical DGX Spark GB10 with CPU parity checks.
-3. **Copy-paste starter prompt (works on both DGX Spark and a Mac/x86 laptop):**
-
-```text
-You have the standalone MIT Omega 2.0 compiler binary `omc`.
-Read `docs/SPARK-GPU-DRIVER.md`, `docs/PROMPT-KIT.md`, and `docs/one_layer/OMEGESE.md` (when using a source checkout or `omega-seed-2.0.3.tar.gz`).
-1. Run `./omc --gpu-doctor` (read-only) to see whether a live DGX Spark GB10 GPU is attached or if you are offline on a Mac/x86 laptop.
-2. Write either a single-file Pure Seeded Omega program (`om2` + `driver spark` + `kernel ... target sm121 chip sm121` or `spark_load_sass`) OR feed `--mode cuda|c|python|rust|go|zig|js|lean` / `--lang-spec <spec.tsv>`.
-3. Compile with `OMC_DIAGNOSTICS=1 ./omc --out prog < prog.om` (pass `--target a64macos` on macOS or `--target x86linux` on x86-64 for host tools), and inspect GPU outputs with `./omc --disasm sm121 --pairs` and `./omc --inspect-cubin`.
-4. Support `--host-only` (offline verification with exit 0 and no GPU opens) and `--run` (live GB10 execution with exact CPU parity checks). Always pass `--host-only` first; run `--run` only when `--gpu-doctor` reports a ready GB10.
-```
-
-4. **What you need on your machine:**
-   - **Stock DGX Spark Ubuntu (Mode A):** Nothing extra to install and no reboot. `driver spark` talks directly to `/dev/nvidiactl`, `/dev/nvidia0`, and `/dev/nvidia-uvm` through the GSP.
-   - **DGX Spark Direct VFIO (Mode B, opt-in):** Early-initrd `iort.aml` generated by `omc --build-app spark-iort-patch` (in-memory only, no UEFI/SPI flash writes) plus the host's stock `/lib/firmware/nvidia/580.173.02/gsp_ga10x.bin`.
-   - **Any Mac, Linux x86-64, WSL 2, or ARM64 laptop:** All 20+ UNCOL front ends, SM121/SM103 SASS emission, `--disasm sm121`, `--cubin`, `--inspect-cubin`, Evidentia `.evp` proof checks, WASM/WGSL/SPIR-V emission, and portable `--build-app` tools (`ommp-morph`, `oxir-check`, `rv64-sim`, plus `bridge-shlib` on Linux) run offline (`HOST_VERIFIED`).
-
----
-
-## Start in 6 Steps (Users and Coding Agents)
-
-### Step 1: Get `omc` (prebuilt archive OR cold-build from 408 bytes in `2.80 s` / `2,800 ms`), works straight from an empty folder
-
-Two clean entry paths (remember: a fresh standalone MIT `omega-compiler` git clone contains zero tracked binaries under `seed/out/` until bootstrapped; prebuilt GitHub Release tarballs unpack `omc`, `LICENSE`, and `README.txt` inside `omega-compiler-2.0.3-<platform>/` with no `examples/` directory):
-
-- **Path A (Prebuilt Release Tarball, binary-only; see [Quick Install](#quick-install-v200) below):** Unpack your platform tarball, verify `SHA256SUMS.txt`, enter `omega-compiler-2.0.3-<platform>` (or pass `--strip-components=1` to `tar`), and set `OMC="$PWD/omc"`. All binary-only steps below (Steps 2-4 and the inline Step 5 commands) run with zero repository files beside `omc`.
-- **Path B (Source Checkout / Seed Tarball, required for `examples/uncol/*` and `examples/spark/*` fixtures):** Unpack `omega-seed-2.0.3.tar.gz` (into `omega-compiler-2.0.3/`) or clone the repo, set `SOURCE_REPO="$PWD"`, run `sh seed/omega-from-seed.sh` (or `sh seed/build-hosts.sh` for all 3 hosts) to cold-bootstrap `seed0 -> hex1 -> asm2 -> om4 -> omc` bit-exact in `2.80 s` (`2,800 ms`), then pick your host binary below.
-
-Reference measurements below are from monorepo `omega-mv` Commit 1 (`0ed6a73bcb7e`); the SPDX-normalized standalone MIT distribution emits its own compiler digests in `seed/out/{omc,omc-macos,omc-x86_64}.sha256`, while GitHub Release `SHA256SUMS.txt` verifies the 4 compressed `.tar.gz` release archives:
-
-| Host Binary | Architecture & Format | Monorepo Reference Size (`0ed6a73bcb7e`) | Monorepo Reference SHA-256 |
-|---|---|---|---|
-| `seed/out/omc` | Linux AArch64 static ELF64 (DGX Spark, Pi 5, ARM64) | `7,285,292` B (`6.95 MiB`) | `b6ae8265fecd11d68bdd55e318cb2cb8e11ed3c5ecb971c8f0698a6a4e93b163` |
-| `seed/out/omc-macos` | Apple Silicon arm64 Mach-O (`LC_CODE_SIGNATURE`) | `7,480,096` B (`7.13 MiB`) | `4a10e7b199b6c5e84adcc3885f516a94db2b1345f30ca76aa7f3aadb7ce8a0f4` |
-| `seed/out/omc-x86_64` | Linux x86-64 / WSL 2 static ELF64 | `8,507,035` B (`8.11 MiB`) | `7d543cafbcf81ba04df061d0854be6f0507259c8db33fc5b3a569fba9f1d5140` |
+**Linux AArch64 (DGX Spark, Raspberry Pi 5, ARM64 servers)**
 
 ```sh
-# Detect host target and resolve omc:
-# - Path A (prebuilt archive dir omega-compiler-2.0.3-<platform>/): uses ./omc directly (binary-only)
-# - Path B (bootstrapped source checkout / omega-seed-2.0.3): sets SOURCE_REPO="$PWD" and uses seed/out/omc*
-case "$(uname -s):$(uname -m)" in
-  Linux:aarch64) HOST_TARGET="a64linux"; DEFAULT_OMC="./seed/out/omc" ;;
-  Linux:x86_64)  HOST_TARGET="x86linux"; DEFAULT_OMC="./seed/out/omc-x86_64" ;;
-  Darwin:arm64)  HOST_TARGET="a64macos"; DEFAULT_OMC="./seed/out/omc-macos" ;;
-  *) echo "Unsupported host: $(uname -s):$(uname -m)" >&2; exit 1 ;;
-esac
-if [ -x "./omc" ] && [ ! -d "./examples/uncol" ]; then
-  OMC="$PWD/omc"
-else
-  SOURCE_REPO="$PWD"
-  OMC="${OMC:-$SOURCE_REPO/${DEFAULT_OMC#./}}"
-fi
-
-# Copy ONLY the single omc binary into an empty working folder for binary-only Steps 2-5
-mkdir -p /tmp/omc-empty && cp "$OMC" /tmp/omc-empty/omc && cd /tmp/omc-empty
-```
-
-### Step 2: Inspect attached silicon (`./omc --gpu-doctor`)
-
-Run the built-in read-only probe across NVIDIA NVRM/GSP, VFIO + ACPI IORT, AMD `/dev/kfd`, and Intel `/dev/dri/renderD*` without touching hardware state:
-
-```sh
+curl -fsSLO https://github.com/drakestapleton/omega-compiler/releases/download/v2.0.3/omega-compiler-2.0.3-linux-aarch64.tar.gz
+curl -fsSLO https://github.com/drakestapleton/omega-compiler/releases/download/v2.0.3/SHA256SUMS.txt
+sha256sum --ignore-missing -c SHA256SUMS.txt
+tar -xzf omega-compiler-2.0.3-linux-aarch64.tar.gz
+cd omega-compiler-2.0.3-linux-aarch64
 ./omc --gpu-doctor
 ```
 
-### Step 3: Write one `.om` file (or `.cu` / `.c` / `.py` / `.rs` / `.lean`) and talk directly to DGX Spark GB10 through the GSP
+**Linux x86-64 (and Windows WSL 2)**
 
-Write `mxfp4_spark.om` using `driver spark` (or `spark-blas`, `spark-dnn`, `spark-math`, `spark-all`, `amd-kfd`, `intel-xe`) plus a verified `kernel ... target sm121` block. `omc` compiles host code, 128-bit Blackwell SM121 SASS, static hazard/stall proofs, and the GSP runtime into one tiny static ELF in `5` to `11 ms` (Mode A out-of-the-box on stock DGX Spark Ubuntu Linux; Mode B direct VFIO-to-GSP built via `--build-app spark-vfio-*`):
+```sh
+curl -fsSLO https://github.com/drakestapleton/omega-compiler/releases/download/v2.0.3/omega-compiler-2.0.3-linux-x86_64.tar.gz
+curl -fsSLO https://github.com/drakestapleton/omega-compiler/releases/download/v2.0.3/SHA256SUMS.txt
+sha256sum --ignore-missing -c SHA256SUMS.txt
+tar -xzf omega-compiler-2.0.3-linux-x86_64.tar.gz
+cd omega-compiler-2.0.3-linux-x86_64
+./omc --gpu-doctor
+```
+
+**Apple Silicon macOS (arm64)**
+
+```sh
+curl -fsSLO https://github.com/drakestapleton/omega-compiler/releases/download/v2.0.3/omega-compiler-2.0.3-macos-arm64.tar.gz
+curl -fsSLO https://github.com/drakestapleton/omega-compiler/releases/download/v2.0.3/SHA256SUMS.txt
+shasum -a 256 --ignore-missing -c SHA256SUMS.txt
+tar -xzf omega-compiler-2.0.3-macos-arm64.tar.gz
+cd omega-compiler-2.0.3-macos-arm64
+./omc --gpu-doctor
+```
+
+### Option 2: Cold bootstrap from source
+
+A fresh git clone contains no prebuilt binaries under `seed/out/`. On Linux AArch64 or Linux x86-64, you can rebuild `omc` from the hex seed using only POSIX `sh` and `printf`:
+
+```sh
+curl -fsSLO https://github.com/drakestapleton/omega-compiler/releases/download/v2.0.3/omega-seed-2.0.3.tar.gz
+tar -xzf omega-seed-2.0.3.tar.gz
+cd omega-compiler-2.0.3
+sh seed/omega-from-seed.sh
+```
+
+To build and cross-compile all three host binaries (`seed/out/omc`, `seed/out/omc-x86_64`, and `seed/out/omc-macos`) from either Linux host:
+
+```sh
+sh seed/build-hosts.sh
+```
+
+### Compile and run a minimal program
+
+```sh
+# Linux AArch64
+printf 'fn main to int\nret 7\nend\n' | ./omc --out seven && chmod +x seven && { ./seven; echo "exit=$?"; }
+
+# Linux x86-64 / WSL 2
+printf 'target x86linux\nfn main to int\nret 7\nend\n' | ./omc --out seven && chmod +x seven && { ./seven; echo "exit=$?"; }
+
+# Apple Silicon macOS
+printf 'target a64macos\nfn main to int\nret 7\nend\n' | ./omc --out seven && codesign -s - -f seven && chmod +x seven && { ./seven; echo "exit=$?"; }
+```
+
+---
+
+## Bootstrap Chain
+
+`sh seed/omega-from-seed.sh` builds the self-hosted compiler through four minimal stages (`seed/rung0/load0.sh`) and verifies a bit-exact fixpoint:
+
+- **Linux AArch64:** `seed/rung0/seed0.hex` (408 bytes) -> `hex1` (776 bytes) -> `asm2` (2,464 bytes) -> `om4` (16,200 bytes) -> `omc` fixpoint -> `seed/out/omc` (`7,506,076` bytes, ~2.8 s on DGX Spark Grace CPU).
+- **Linux x86-64:** `seed/substrate/m2_multi_isa/seed0_x86_64.hex` (328 bytes) -> `hex1_x86_64` (888 bytes) -> `asm2_x86_64` (2,134 bytes) -> `om4_x86_64` (15,950 bytes) -> `stage2 == stage3` fixpoint -> `uni_stage1 == uni_stage2` fixpoint -> `seed/out/omc-x86_64` (`8,791,547` bytes).
+
+Built `v2.0.3` MIT host binary digests (`seed/out/`):
+
+| Binary | Platform & Format | Size | SHA-256 |
+| --- | --- | ---: | --- |
+| `seed/out/omc` | Linux AArch64 static ELF64 | `7,506,076` bytes (`7.16 MiB`) | `b1d4a2fc59c23d2c47b808c09975168c3c2b4483b0b2a3e4250ca60fd16e3885` |
+| `seed/out/omc-macos` | macOS arm64 Mach-O | `7,711,264` bytes (`7.35 MiB`) | `495a35ab7fa60f6a19db9f76acca124d5f7d742cd03edc003444aaeec9fd24e3` |
+| `seed/out/omc-x86_64` | Linux x86-64 static ELF64 | `8,791,547` bytes (`8.38 MiB`) | `ed68ed04788b3d237d70fff923886a4d3590f31c7680817f72796c9d7cb305e` |
+
+---
+
+## Supported Front Ends and Targets
+
+`omc` accepts 20 built-in `--mode` values (8 external language subsets + 12 internal Omega/IR modes) plus runtime `--lang-spec <spec.tsv>`, and 17 `--target` backends (`--print-langs`, `--print-chips`).
+
+| Category | Modes / Targets | Notes |
+| --- | --- | --- |
+| **External language subsets (8 + `--lang-spec`)** | `--mode c`, `python`, `rust`, `go`, `zig`, `js`, `cuda`, `lean`; plus `--lang-spec <spec.tsv>` (e.g. `lua.lang.tsv`, `swift.lang.tsv`) | Bounded subsets lowered to canonical `OSC1IR` and `SEMANTIC_ID`. Unsupported constructs fail closed with a nonzero exit and source diagnostic. |
+| **Omega & IR modes (12)** | `auto`, `om1`, `om2`, `omi`, `om-mod`, `oir`, `oxir`, `tile`, `om3`, `om4`, `lang-strand`, `mlir` | Native Omega language, IR, module, and dialect pipelines. |
+| **CPU & UEFI targets (7)** | `a64linux`, `x86linux`, `a64macos`, `a64efi`, `x86efi`, `rv64`, `tile-a64` | Static ELF64, Mach-O (requires ad-hoc `codesign` on macOS), PE/COFF UEFI, RISC-V 64 ELF64, AArch64 NEON. |
+| **GPU targets (5)** | `sm121` (GB10), `sm103` (B300), `sm90` (H100/H200), `gfx942` (MI300X/MI325X), `intel-xe` (Xe2/Xe3) | Direct 128-bit SASS / `--cubin` emission, AMD HSA/KFD, Intel Xe EU. See hardware verification scope below. |
+| **Portable & ML targets (5)** | `wasm`, `wgsl`, `spirv`, `stablehlo`, `nki` | WebAssembly MVP, WebGPU WGSL, SPIR-V, StableHLO MLIR, NKI. |
+
+### Inline semantic-ID check (works from any directory)
+
+Semantically equivalent functions across the supported unsigned 64-bit integer subsets lower to the same canonical IR and SHA-256 `SEMANTIC_ID` (languages with different arithmetic semantics, such as signed Python `int` or IEEE-754 JavaScript `Number`, produce distinct IDs):
+
+```sh
+printf '#include <stdint.h>\nuint64_t add2(uint64_t a) { return a + 2; }\n' | ./omc --mode c --sem-id
+printf 'fn add2(a: u64) -> u64 { return a + 2; }\n' | ./omc --mode rust --sem-id
+printf 'func add2(a uint64) uint64 { return a + 2 }\n' | ./omc --mode go --sem-id
+```
+
+All three print `SEMANTIC_ID=227c8f852b8b2ff085a942568fa64e2df296972564a87b9480e3f4e77fb0b4ec`.
+
+---
+
+## GPU Codegen and NVIDIA DGX Spark Driver
+
+On NVIDIA DGX Spark (Blackwell GB10, `sm_121`), `omc` compiles host CPU code, 128-bit SM121 SASS, static hazard/latency checks, and GPU submission logic into a single static ELF binary without `nvcc`, `ptxas`, or CUDA userspace libraries.
+
+```text
+Single .om / .cu source
+        |
+        v
+   omc (v2.0.3)
+   |-- SM121 SASS emitter + address-WAR & latency checks
+   |-- --disasm sm121 [--pairs] / --cubin / --inspect-cubin
+   |-- Mode A (driver spark): NVRM/UVM ioctls -> GSP -> 48-SM GB10 (stock Ubuntu, no reboot)
+   +-- Mode B (--build-app spark-vfio-*): opt-in VFIO + ARM SMMUv3 -> GSP-RM (in-memory initrd IORT)
+```
+
+### Offline SASS emission and disassembly (all 3 host platforms)
+
+```sh
+./omc --target sm121 --op rope_f32 --out rope.sass < /dev/null
+./omc --target sm121 --op rope_f32 --cubin --out rope.cubin < /dev/null
+./omc --disasm sm121 --pairs < rope.sass
+./omc --inspect-cubin < rope.cubin
+```
+
+### Single-file Spark GPU program (`driver spark`)
 
 ```text
 om2
@@ -131,231 +169,32 @@ fn main to int
 end
 ```
 
-```sh
-OMC_DIAGNOSTICS=1 ./omc --out mxfp4_spark < mxfp4_spark.om && chmod +x mxfp4_spark && ./mxfp4_spark
-```
-
-Coding-agent workflow built straight into `omc` (pair with [`docs/PROMPT-KIT.md`](docs/PROMPT-KIT.md) and [`docs/SPARK-GPU-DRIVER.md`](docs/SPARK-GPU-DRIVER.md)):
-
-```sh
-# Binary-only inside /tmp/omc-empty (works identically for Path A prebuilt archive and Path B checkout)
-./omc --target sm121 --op rope_f32 --out rope.sass < /dev/null
-./omc --target sm103 --op vecadd_sm103 --out vec_b300.sass < /dev/null
-./omc --target sm121 --op rope_f32 --cubin --out rope.cubin < /dev/null
-./omc --disasm sm121 --pairs < rope.sass
-./omc --inspect-cubin < rope.cubin
-
-# Optional (Source Checkout / Path B only: requires $SOURCE_REPO/examples/uncol/vecadd.cu)
-if [ -n "${SOURCE_REPO:-}" ] && [ -f "$SOURCE_REPO/examples/uncol/vecadd.cu" ]; then
-  ./omc --mode cuda --target sm121 --cubin --out vecadd.cubin < "$SOURCE_REPO/examples/uncol/vecadd.cu"
-  ./omc --inspect-cubin < vecadd.cubin
-fi
-```
-
-### Step 4: Build any of the 34 built-in apps, drivers, and libraries from an empty folder (`./omc --build-app <name>`)
-
-All **34** embedded native applications compile directly from memory inside `omc` in **`1.56 s` (`1,555 ms`) total** with zero files next to `omc` (`./omc --build-app list`):
-
-| Category (34 Built-In Apps) | App Names (`./omc --build-app <name>`) | What You Get & Measured Empty-Dir Build Time |
-|---|---|---|
-| **Direct VFIO/GSP Driver (6)** | `spark-iort-audit`, `spark-iort-patch`, `spark-bar0-ident`, `spark-vfio-probe`, `spark-vfio-boot`, `spark-vfio-compute` | Full Mode B direct VFIO + ARM SMMUv3 -> SEC2 COTv2 -> GSP-RM + 64 GiB 5-level GMMU suite (`spark-vfio-probe` `27,280` B; `spark-vfio-boot` `247,300` B; `spark-vfio-compute` `294,972` B with canonical physical anti-FLR, exclusive `O_EXCL\|O_NOFOLLOW` quarantine staging + parent-dir `fsync`, collision-safe isolated selftest dirs, non-bypassable shared `/run/omega-vfio-quarantine-000f-01-00.0` + legacy custody, initiating `(step, rc)` preservation & strict RX correlation) |
-| **Omega Diffusion Image, Video & 48 kHz Sound (5)** | `diffusion-gb10`, `diffusion-av`, `diffusion-cpu`, `omav-tool`, `diffusion-parity` | SDXL + HyperLoRA (`33 ms` / `549,544` B), `LTX-2.3` + `OMAV01` 60fps Cinema Video & 48 kHz BigVGAN v2 Sound (`38 ms` / `725,204` B), portable CPU worker, `OMAV01` CLI, `19/19` + `17/17` SM121 parity auditor (user brings model weights) |
-| **Native GB10 LLM Engine (1)** | `llm-gb10` | Pure Seeded OM-2 Qwen4 / NVFP4 / Bonsai / Arboris Blackwell GB10 LLM engine (`47 ms` / `1,344,844` B) |
-| **CUDA Compatibility `.so` Emitters (4)** | `libcuda-emit`, `libcudart-emit`, `libcublas-emit`, `libcublaslt-emit` | Pure Seeded Omega AArch64 `ET_DYN` emitters for `libcuda.so.1` (`9 ms` / `107,244` B), `libcudart.so.13`, `libcublas.so.13`, and `libcublasLt.so.13` |
-| **Bidirectional C, FFI & `.so` Bridge (3)** | `bridge-shlib`, `bridge-native`, `bridge-toc` | Bidirectional ELF64 `.so` linker (`bridge-shlib` `5 ms` / `63,360` B, verified with Linux `ld.so`), C/`.h`/Python/Rust/Zig/Go FFI generator (`bridge-native` `4 ms` / `152,468` B), bounded `.om` -> C/Python emitter (`bridge-toc` `5 ms` / `220,056` B) |
-| **GPU Dev Tools (4)** | `gpu-prof`, `gpu-omtrace`, `gpu-tilelab`, `gpu-dagsim` | Roofline stamp profiler, `OTR1`/Chrome/OTLP tracer, TileLab schedule replay, and `OEV1` DAG simulator |
-| **Multi-Vendor AMD, Intel & SPIR-V (7)** | `amd-kfd-launch`, `amd-serve`, `intel-xe-launch`, `intel-xe3-launch`, `spirv-val`, `spirv-run`, `multi-vendor-qual` | AMD `gfx942` `/dev/kfd` launcher (`5 ms` / `118,180` B) & OpenAI server, Intel `Xe2` & Panther Lake `Xe3` (`3 ms` / `39,228` B) `drm/xe` launchers, Khronos SPIR-V validator/OpenCL runner, vendor-verified multi-vendor host probe |
-| **Poly-Silicon Morph, IR, VM & OpenXLA (4)** | `ommp-morph`, `oxir-check`, `rv64-sim`, `pjrt-x86-emit` | `OMMP01` Poly-Silicon Chameleon morpher (`15 ms` / `213,312` B; adapts to unfamiliar chips via `--print-chips` + `--chips`), `OXIR01` verifier (`9 ms` / `49,916` B), RISC-V 64 ELF simulator, x86-64 OpenXLA PJRT emitter |
-
-```sh
-./omc --build-app list
-./omc --print-chips > chips.tsv
-./omc --build-app ommp-morph --target "$HOST_TARGET" --out ommp-morph && chmod +x ommp-morph
-if [ "$HOST_TARGET" = "a64macos" ]; then codesign -s - -f ommp-morph; fi
-./ommp-morph selftest --chips chips.tsv
-
-# Linux-hosted runtime apps (also work on x86-64 Linux via --target x86linux; Linux runtime syscalls)
-if [ "$HOST_TARGET" != "a64macos" ]; then
-  ./omc --build-app bridge-shlib --target "$HOST_TARGET" --out bridge-shlib
-  ./omc --build-app amd-kfd-launch --target "$HOST_TARGET" --out amd-kfd-launch && ./amd-kfd-launch --selftest
-  ./omc --build-app intel-xe3-launch --target "$HOST_TARGET" --out intel-xe3-launch && ./intel-xe3-launch --selftest
-  ./omc --build-app diffusion-parity --target "$HOST_TARGET" --out diffusion-parity && ./diffusion-parity --audit
-fi
-```
-
-### Step 5: Digest 20+ languages (plus ANY language via `--lang-spec`) and target 17 machines (plus ANY chip via `--chips`)
-
-Every front end and target works standalone from an empty directory using embedded language (`--print-langs`) and hardware (`--print-chips`) tables:
-
-| Category | Built-In Modes / Targets | Output & Proof |
-|---|---|---|
-| **UNCOL Multi-Language Front Ends (8 + `--lang-spec`)** | `--mode c`, `python`, `rust`, `go`, `zig`, `js`, `cuda`, `lean`, plus runtime `--lang-spec <spec.tsv>` (`lua.lang.tsv`, `swift.lang.tsv`) | **11-way byte-identical `OSC1IR` & SHA-256 `SEMANTIC_ID`** (`mix`: `aa60c27f6fcee62a...`, `gcd`: `0cea6d588fb2f087...`), 6-variant signed/unsigned parsed-AST CUDA `__global__` -> real SM121 SASS/cubin + WGSL + `spirv-val`/`spirv-dis` SPIR-V + integer WASM, Lean 4 `theorem` -> zero-axiom Evidentia `.evp` |
-| **Omega & IR Front Ends (12)** | `om1`, `om2`, `omi` (`short {}` + `argview(i)`), `om-mod`, `oir`, `oxir`, `tile`, `om3`, `om4`, `lang-strand`, `mlir`, `auto` | Full compiler + IR + proof-carrying verification pipeline with embedded `chips.tsv` |
-| **CPU Native & UEFI Targets (7)** | `a64linux`, `x86linux`, `a64macos`, `a64efi`, `x86efi`, `rv64`, `tile-a64` | Static ELF64, ad-hoc signed arm64 Mach-O, PE/COFF UEFI, RISC-V 64 ELF64, AArch64 NEON SIMD |
-| **NVIDIA, AMD & Intel GPU Targets (5)** | `sm121` (GB10), `sm103` (B300), `sm90` (H100/H200), `gfx942` (MI300X/MI325X), `intel-xe` (Xe2/Xe3) | Verified 128-bit SASS / `--cubin` / `HXP1`, AMD HSA v5 + `/dev/kfd`, Intel Xe EU + `drm/xe` |
-| **Web, Portable & ML Targets (5)** | `wasm`, `wgsl`, `spirv`, `stablehlo`, `nki` | WebAssembly MVP module, proof-gated WebGPU WGSL, Khronos SPIR-V, StableHLO MLIR, NKI |
-
-```sh
-# Binary-only inline UNCOL check inside /tmp/omc-empty (works with Path A prebuilt archive and Path B checkout;
-# all 3 print identical SEMANTIC_ID=227c8f852b8b2ff085a942568fa64e2df296972564a87b9480e3f4e77fb0b4ec)
-printf '#include <stdint.h>\nuint64_t add2(uint64_t a) { return a + 2; }\n' | ./omc --mode c --sem-id
-printf 'def add2(a: int) -> int:\n    return a + 2\n' | ./omc --mode python --sem-id
-printf 'fn add2(a: u64) -> u64 { return a + 2; }\n' | ./omc --mode rust --sem-id
-
-# Optional (Source Checkout / Path B only: set SOURCE_REPO to your omega-compiler checkout or omega-seed-2.0.3 dir)
-if [ -n "${SOURCE_REPO:-}" ] && [ -d "$SOURCE_REPO/examples/uncol" ]; then
-  cd "$SOURCE_REPO"
-  "$OMC" --mode c --sem-id < examples/uncol/mix.c
-  "$OMC" --mode python --sem-id < examples/uncol/mix.py
-  "$OMC" --mode rust --sem-id < examples/uncol/mix.rs
-  "$OMC" --lang-spec examples/uncol/lua.lang.tsv --sem-id < examples/uncol/mix.lua
-  "$OMC" --mode lean --emit-evp < examples/uncol/ident.lean
-fi
-```
-
-### Step 6: Verify every claim independently
-
-Every claim is backed by fail-closed verification from the 408-byte seed through empty-directory strict checks (`76/76` `--full-seed` PASS, `47/47` strict-gate mutants killed on monorepo Commit 1 `0ed6a73bcb7e`) and live 48-SM Blackwell GB10 execution (`XID_DELTA=0`):
-
-```sh
-# From a source checkout (Path B: set SOURCE_REPO to your omega-compiler checkout or omega-seed-2.0.3 dir):
-# 1. Cold-bootstrap from 408 bytes, cross-build all 3 host binaries, and emit .sha256 sidecars
-: "${SOURCE_REPO:?set SOURCE_REPO to your omega-compiler source checkout}"
-cd "$SOURCE_REPO"
-sh seed/omega-from-seed.sh
-sh seed/build-hosts.sh
-sha256sum seed/out/omc-x86_64 > seed/out/omc-x86_64.sha256
-sha256sum seed/out/omc-macos > seed/out/omc-macos.sha256
-
-# 2. Run the standalone empty-directory strict release gate (20 front ends, 11-way SEMANTIC_ID, 17 targets, 34 apps, 30 neg controls)
-bash seed/omc/gate-release-strict.sh \
-  --repo-root . \
-  --omc ./seed/out/omc \
-  --x86 ./seed/out/omc-x86_64 \
-  --macos ./seed/out/omc-macos \
-  --skip-crucible
-
-# 3. Verify live 48-SM Blackwell GB10 execution (with active GPU lease & monotonic dmesg XID_DELTA=0 check)
-bash seed/omc/gate-release-strict.sh --repo-root . --omc ./seed/out/omc --gb10 --skip-crucible
-```
+Compile with `OMC_DIAGNOSTICS=1 ./omc --out mxfp4_spark < mxfp4_spark.om`. See [docs/SPARK-GPU-DRIVER.md](docs/SPARK-GPU-DRIVER.md) for the full driver architecture and [gpu/spark/LEGAL.md](gpu/spark/LEGAL.md) for clean-room provenance and firmware policy.
 
 ---
 
-## How `omc` Replaces the CUDA Stack Natively on DGX Spark
+## Built-in Tools and Applications (`--build-app`)
 
-![Omega 2.0 GSP architecture showing Mode A single-file driver spark and Mode B direct VFIO/SMMUv3 GSP dispatch onto 48-SM Blackwell GB10](docs/img/launch/35-Omega-2-0-GSP-Architecture.jpg)
+`omc --build-app <name>` compiles 34 embedded utilities directly from the compiler binary with no external source files required (`./omc --build-app list`):
 
-```text
-Traditional GPU & Compiler Stack         One Single Pure Seeded Omega 2.0 Binary (omc, 6.95 MiB)
---------------------------------         -------------------------------------------------------
-gcc/clang/rustc/py/nvcc/ptxas/lean ==>   omc (6.95 MiB Pure Seeded Omega binary from a 408-byte seed)
-                                         20 built-in front ends + --lang-spec -> 17 hardware targets
-libcudart / libcuda / cuBLAS/cuDNN ==>   driver spark[-nvrm|-blas|-dnn|-math|-all], amd-kfd, intel-xe
-nvdisasm / cuobjdump               ==>   omc --disasm sm121 [--pairs] & omc --inspect-cubin
-nvcc --cubin / nvidia-smi check    ==>   omc --target sm121 --cubin & omc --gpu-doctor & --print-chips
-Separate drivers, bridges & apps   ==>   omc --build-app <34 built-in apps> (all 34 built in ~1.5 s)
-                                         Mode A: Single-file ELF64 -> NVRM/UVM -> GSP -> 48-SM GB10
-                                         Mode B: VFIO/SMMUv3 -> SEC2 COTv2 -> GSP-RM -> GMMU -> QMDv5 -> GB10
-```
+| Category | Apps | Description |
+| --- | --- | --- |
+| **Direct VFIO/GSP (6)** | `spark-iort-audit`, `spark-iort-patch`, `spark-bar0-ident`, `spark-vfio-probe`, `spark-vfio-boot`, `spark-vfio-compute` | Opt-in Mode B direct VFIO + ARM SMMUv3 + GSP-RM tools for GB10 (uses in-memory initrd IORT patch; no UEFI NVRAM or SPI flash writes). |
+| **Diffusion & Audio/Video (5)** | `diffusion-gb10`, `diffusion-av`, `diffusion-cpu`, `omav-tool`, `diffusion-parity` | SDXL/HyperLoRA, LTX-2.3 video, and BigVGAN v2 audio workers plus parity auditor (user provides model weights). Standalone sources also live in [apps/omega-diffusion/](apps/omega-diffusion/README.md). |
+| **GB10 LLM Engine (1)** | `llm-gb10` | Native SM121 NVFP4/BF16 LLM inference engine for GB10 (user provides model weights). |
+| **CUDA `.so` Emitters (4)** | `libcuda-emit`, `libcudart-emit`, `libcublas-emit`, `libcublaslt-emit` | AArch64 `ET_DYN` shared-library emitters for CUDA 13.0 Driver, Runtime, cuBLAS, and cuBLASLt entry points. |
+| **C / FFI Bridges (3)** | `bridge-shlib`, `bridge-native`, `bridge-toc` | Bidirectional ELF64 `.so` linker, C/Python/Rust/Zig/Go FFI generator, and bounded `.om` -> C/Python emitter. |
+| **GPU Dev Tools (4)** | `gpu-prof`, `gpu-omtrace`, `gpu-tilelab`, `gpu-dagsim` | Roofline stamp profiler, Chrome/OTLP trace tool, schedule replay, and DAG simulator. |
+| **Multi-Vendor & SPIR-V (7)** | `amd-kfd-launch`, `amd-serve`, `intel-xe-launch`, `intel-xe3-launch`, `spirv-val`, `spirv-run`, `multi-vendor-qual` | AMD `/dev/kfd` (`gfx942`), Intel `drm/xe` (`Xe2`/`Xe3`), and SPIR-V validation/OpenCL tools. |
+| **IR, VM & Morph (4)** | `ommp-morph`, `oxir-check`, `rv64-sim`, `pjrt-x86-emit` | Multi-chip morpher (`--print-chips`), `OXIR01` verifier, RV64IM ELF simulator, and x86-64 PJRT emitter. |
 
-Read the full 6-stage technical walkthrough in [`docs/SPARK-GPU-DRIVER.md`](docs/SPARK-GPU-DRIVER.md) and clean-room provenance / firmware policy in [`gpu/spark/LEGAL.md`](gpu/spark/LEGAL.md).
+---
 
-## Omega Diffusion Included: Image, 60fps Video, 48 kHz Sound, and HyperLoRA on GB10
+## Runnable Examples and Verification (Source Checkout)
 
-Omega 2.0 ships [`apps/omega-diffusion/`](apps/omega-diffusion/README.md) both inside `omc --build-app` AND as standalone MIT source (user brings model weights), building 6 core static ELF64 binaries (or all 21 binaries + offline audits with `--check --offline-only`) using only `omc`:
+From an `omega-compiler` git clone or unpacked `omega-seed-2.0.3` directory (after bootstrapping `seed/out/omc*`, or setting `OMC=/path/to/omc`):
 
 ```sh
-# Build 6 core static ELF64 binaries (SDXL+HyperLoRA, Cinema AV, OMAV01 tool, GB10 parity suites)
-./apps/omega-diffusion/build-standalone.sh
-
-# Build all 21 binaries and run offline SM121 audits (19/19 SDXL+LoRA, 17/17 AV), 12 CLI neg controls,
-# nonblocking S_ISREG pre-GPU preflights (missing 3/3 + dir 4/4 + fifo 4/4), and 3 portable host suites (skips 7 weight-dependent suites)
-./apps/omega-diffusion/build-standalone.sh --check --offline-only
-```
-
-- **Ultra-HD Image + HyperLoRA (`19/19` SM121 kernels, `549,544 B` static ELF64):** All 2,406 SDXL Turbo tensors (`586` Dual CLIP + `1,680` UNet + `140` VAE) execute via direct `HMMA.16816.F32.BF16` SASS (`1.62 s` `512x512`, `1.67 s` 722-layer rank-32 GPU-baked HyperLoRA `k18`, `4.17 s` `768x768`, untiled `1536x1024`, `FULL_WORKLOAD_GPU_PASS`, `workload_kind=transformer`, `layers=2406`, `payload_bytes=6671227648`, `XID_DELTA=0`), with cryptographic `oMGa` PNG receipts and Grace CPU fallback (`34.8 s`, `454 MB` RAM).
-- **Cinema Video (`LTX-2.3 22B` + `Gemma-3-12B`, `17/17` AV SM121 kernels, `725,204 B` static ELF64):** `k16 v2` HMMA FlashAttention-2 + causal tiled 3D Video VAE + lossless `OMAV01` 60fps container (`61.67 s @ 60 fps` `1280x704` 10-chapter film, `3,700` frames, `0.000 ms` A/V drift, `FULL_WORKLOAD_GPU_PASS`, `workload_kind=transformer`, `layers=10935`, `payload_bytes=21381529600`, `XID_DELTA=0`, Merkle verify `162 MB/s` in `192 KB` RSS).
-- **48 kHz Stereo Sound (`BigVGAN v2 AMP1 + BWE`):** Native WAV mastering, lossless RFC 9639 FLAC MP4, and `oMGa` receipts (`93.35 s` standalone `4.01 s` stereo 48 kHz soundscape).
-
-## Verification All the Way Down
-
-![Omega 2.0 verified speed and four-layer verification infographic](docs/img/launch/34-Omega-2-0-Speed-Infographic.jpg)
-
-| Layer | Verification Guarantee | 1-Line Command |
-|---|---|---|
-| **1. 408-Byte Cold Seed** | `seed0.hex` (408 B) -> `hex1` -> `asm2` -> `om4` -> `omc` -> `uni_stage2 == uni_stage3` bit-exact SHA-256 fixpoint (`2,800 ms` / `2.80 s` on Spark Grace CPU; monorepo reference `6.95 MiB` `a64linux`, `7.13 MiB` `a64macos`, `8.11 MiB` `x86linux`, 1,092-file `composition_manifest_sha256` `2c9f63c61ae0...` on `0ed6a73bcb7e`, verified across 6 full-ladder roots + RV64 R0..R2 partial ladder) | `sh seed/omega-from-seed.sh` |
-| **2. Single-File Compile + 11-Way UNCOL + Static Audit** | `3.34 - 10.20 ms` compile, **11-way identical `SEMANTIC_ID`** across C/Python/Rust/Go/Zig/JS/CUDA/Lean/Lua/Swift/OM-2, 6-variant ordered-cast signed/unsigned parsed-AST CUDA `__global__` (`ISETP.GE.AND` vs `ISETP.GE.U32.AND`, canonical SPIR-V addressing, 64-bit WGSL cast refusal `rc=61`, C11 mixed-width SPIR-V widening) -> real SM121 SASS/cubin + WGSL + `spirv-val`/`spirv-dis` SPIR-V + 12-pair trap-free modulo & short-circuit WASM, Lean 4 -> Evidentia `OMEV02` binary-disassembly AST + root `719e8c8e476b3989...` (`decls=24`, `axiom_mask=0`), `sm121_addresses.om` address-WAR check, 6-cycle ALU floor, 96B `OM3C01` cert, full `HXP1` capsule, `OMC_RECEIPT=1` | `OMC_RECEIPT=1 "$OMC" --target "$HOST_TARGET" --out /tmp/ex02 < examples/spark/02_tile_mxfp4_spark.om && /tmp/ex02 --host-only` |
-| **3. Empty-Dir Strict Gate & Independent Suites (Host-Only)** | Standalone MIT strict gate verifies 20 built-in front ends + `--lang-spec`, 11-way `SEMANTIC_ID`, 6-variant all-pairs differential CUDA `__global__` (`assert_files_differ`), `17` targets, exact `34` `--build-app` apps built in `0.37-1.56 s` from empty `/tmp` (incl. live `bridge-shlib` `.so`), `node` `WebAssembly.validate`, `qemu-x86_64`, `ommp-morph selftest`, `30` negative controls (`--skip-crucible` in MIT standalone; independently verified in `omega-mv` `0ed6a73bcb7e`: `verify-compiler.sh` `14/14`, `--full-seed` `76/76`, `test-release-strict-mutants.sh` `47/47`, `test_uncol_front.sh` `54/54` w/ `24/24` meta, `test_vfio_host.sh` `9` tools / `9` selftests / `130` neg + `5` trace, `test_vendors.sh` `7/7`, Crucible 64 MiB `min 138.96 ms` on `--gb10` / `139.08 ms` on `verify-compiler.sh` vs `139.29 ms` base, native Apple Silicon `NATIVE_MACOS_FIXPOINT=BIT_EXACT` + `GATE-MACOS-LIB PASS 18/18`, native x86-64 `linux-x86_64-seed-verify` `ALL_X86_64_SEED_VERIFY_PASS` `27/27` + `crucible_x86_64 3/3 + 7/7`) | `bash seed/omc/gate-release-strict.sh --repo-root . --omc ./seed/out/omc --x86 ./seed/out/omc-x86_64 --macos ./seed/out/omc-macos --skip-crucible` (and independently: `sh gpu/spark/vfio/test_vfio_host.sh`, `sh gpu/spark/vendors/test_vendors.sh`) |
-| **4. Live 48-SM GB10 Silicon (`--run`)** | Physical 48-SM GB10 Final Round 13 `--gb10` gate (`82/82` `FULL_WORKLOAD_GPU_PASS`, `workload_kind=gemm`, `payload_bytes=409600`, `gemm_shape=4096x2x16_mxfp4_moe`, window `20261226T023738Z-07576e`, `crucible_ms=138.96`, verifying `01_vecadd_spark --run` `MICROKERNEL_SASS_PASS` + `02_tile_mxfp4_spark --run` / `03_bf16_hmma_spark --run` / empty-dir `diffusion-parity --parity` `FULL_WORKLOAD_GPU_PASS`; Wave 1 `b1ea7ded4d4f` timings: `207.17 ms` / `291.13 ms` / `265.43 ms`), WFI + L2-flush markers, 0-ULP CPU parity, cleanup check, monotonic `dmesg` baseline-to-end `XID_DELTA=0` | `/tmp/ex01 --run && /tmp/ex02 --run && /tmp/ex03 --run` |
-
-## Verified Multi-Vendor Hardware Scope
-
-| Workload | Target / Mode | Verdict | Verified Details |
-|---|---|---|---|
-| `omc` Final Omega 2.0.0 Commit 1 UNCOL full host, 7-seed & empty-dir strict release suite (`0ed6a73bcb7e`: `omc` `b6ae8265fecd...`, `gate-release-strict.sh` `415cc33fdf8a...`, 1,092-file `composition_manifest_sha256` `2c9f63c61ae0...`) | Offline host + native Apple Silicon + native x86-64 CI + `qemu-x86_64` + `node` | `HOST_VERIFIED` | `verify-compiler.sh` `14/14` (`GATE_UNI_M7` `30/30`, `GATE_UNI_M8` `27/27`, Stage 14 `74/74`, `--full-seed` `76/76`, `34` apps, `30` neg controls, `47/47` strict-gate mutants), 11-way identical `SEMANTIC_ID`, 6-variant all-pairs ordered-cast signed/unsigned differential CUDA `__global__` (`54/54` UNCOL mutants, `24/24` meta), 408B cold-seed fixpoint (`7,285,292` B / `6.95 MiB` `omc` in `2,800 ms` / `2.80 s`), native Apple Silicon (`NATIVE_MACOS_FIXPOINT=BIT_EXACT` + `GATE-MACOS-LIB PASS 18/18`), native x86-64 GitLab runner (`linux-x86_64-seed-verify` `ALL_X86_64_SEED_VERIFY_PASS` `27/27` + `crucible_x86_64 3/3 + 7/7`), AIEN Crucible 64 MiB `min 138.96 ms` on `--gb10` / `139.08 ms` on `verify-compiler.sh` vs `HISTORY.tsv` `139.29 ms` (`omega-mv`), `49/49` `gpu/spark/` + `seed/uncol/` `omega-inspector --strict` CLEAN |
-| Factory unpatched ACPI IORT VFIO device bind (`000f:01:00.0`, `RMR_NODE idx=50`) | NVIDIA GB10 Mode B (stock IORT) | `BLOCKED_HARDWARE` | Stock `remap_permitted=0` triggers Linux `require_direct=1`; resolved in-memory via early-initrd `iort_patch.om` with no UEFI/SPI writes |
-| NVIDIA B300 (`sm_103`), AMD KFD (`gfx942`), Intel Arc/Panther Lake (`Xe2`/`Xe3`), and Khronos SPIR-V on Spark host | Offline `sm_103` / `amd-kfd` / `intel-xe` / `spirv` | `BLOCKED_HARDWARE` | Offline `HOST_VERIFIED` (`47/47` `sm_103` kernels, `94/94` Intel Xe corpus + `62/62` `iga64` parity + `Evidentia OMEV02` replay, `amd-kfd-launch`/`intel-xe-launch`/`intel-xe3-launch`/`spirv-val`/`spirv-run` verified); physical non-NVIDIA silicon absent on Spark host (`multi-vendor-qual` exits `3`) |
-| Direct VFIO BAR0 Doorbell Reflex & Sparse `OMMA.SF.SP.168128` Tensor Loop (`256` reflex ticks + VFIO holder `1000.19 TF OMMA` + `kid=42` `984.72 TFLOP/s` sparse tensor loop inside 8 GiB aperture, 64 GiB 5-level GMMU, historical `2026-11-29` & `2026-12-06` receipts) | NVIDIA GB10 Mode B (initrd IORT) | `MICROKERNEL_SASS_PASS` | `workload_kind=vfio_bar0_doorbell_reflex_and_omma_sp1p`, `payload_bytes=256`, `p50_ns=9376`, holder `1000.19 TF OMMA`, `kid=42` `984.72 TFLOP/s` peak, `XID_DELTA=0` (`vfio_compute_v6.om` validates hardware `OFF_FAULT == 0` fail-closed) |
-| Final Round 13 `examples/spark/01_vecadd_spark --run` (single-file `driver spark`, `512` B SM121 vecadd; Final Round 13 `0ed6a73bcb7e` `--gb10` `82/82` window `20261226T023738Z-07576e` + Wave 1 `b1ea7ded4d4f` timing) | NVIDIA GB10 Mode A (Final Round 13 `0ed6a73bcb7e`) | `MICROKERNEL_SASS_PASS` | `workload_kind=vecadd_u32_4096`, `payload_bytes=512`, `n=4096`, `mismatch=0`, Wave 1 compile `4.24 ms`, wall `207.17 ms`, Final Round 13 `crucible_ms=138.96`, monotonic `dmesg` `XID_DELTA=0` |
-| Final Round 13 `examples/spark/02_tile_mxfp4_spark --run` (`driver spark` + `kernel` `mxfp4_moe_gemm`, `4,096` tiles; Final Round 13 `0ed6a73bcb7e` `--gb10` `82/82` window `20261226T023738Z-07576e` + Wave 1 `b1ea7ded4d4f` timing) | NVIDIA GB10 Mode A (Final Round 13 `0ed6a73bcb7e`) | `FULL_WORKLOAD_GPU_PASS` | `workload_kind=gemm`, `payload_bytes=409600`, `gemm_shape=4096x2x16_mxfp4_moe`, `0`-ULP oracle parity, Wave 1 compile `11.21 ms`, wall `291.13 ms`, Final Round 13 `crucible_ms=138.96`, monotonic `dmesg` `XID_DELTA=0` |
-| Final Round 13 `examples/spark/03_bf16_hmma_spark --run` (`driver spark` + `HMMA.16816.F32.BF16` GEMM; Final Round 13 `0ed6a73bcb7e` `--gb10` `82/82` window `20261226T023738Z-07576e` + Wave 1 `b1ea7ded4d4f` timing) | NVIDIA GB10 Mode A (Final Round 13 `0ed6a73bcb7e`) | `FULL_WORKLOAD_GPU_PASS` | `workload_kind=gemm`, `payload_bytes=11264`, `gemm_shape=64x32x16`, `checked=2048`, `mismatch=0`, Wave 1 compile `4.61 ms`, wall `265.43 ms`, Final Round 13 `crucible_ms=138.96`, monotonic `dmesg` `XID_DELTA=0` |
-| Historical Qwen4-35B-A3B Full 40-Layer Dense NVFP4 Transformer Inference (`.omnv4` slab cache, `2026-12-06` receipt) | NVIDIA GB10 Mode B (Direct VFIO + GMMU) | `FULL_WORKLOAD_GPU_PASS` | `workload_kind=transformer`, `payload_bytes=29539631104`, `layers=40`, `model=qwen4-35b-a3b-nvfp4`, `103.18 tok/s` B=8, `26.50 tok/s` B=1, back-to-back 64-tok greedy bit-exact parity (`Pass A == Pass B`), `XID_DELTA=0` |
-| Historical NVIDIA H200 SXM (`sm_90`, `Qwen/Qwen3.8-27B-FP8`, `47/47` SM90 Tile kernels, `2026-12-16`) | Historical cloud receipt (`droplet=630700093`, `omega-mv`) | `FULL_WORKLOAD_GPU_PASS` | `workload_kind=decode`, `payload_bytes=27520000000`, `layers=64`, `tokens=256`, `model=Qwen/Qwen3.8-27B-FP8`, `105.458 tok/s`, `EXACT` / `EXACT_256`, `12.76 s` cold start, `XID_DELTA=0` |
-| Historical AMD Instinct MI325X 256GB (`gfx942`, `/dev/kfd` HSA AQL, `Qwen/Qwen3.8-27B-FP8`, `2026-12-13`) | Historical cloud receipt (`droplet=629355445` / `629359303`, `omega-mv`) | `FULL_WORKLOAD_GPU_PASS` | `workload_kind=transformer`, `payload_bytes=28991029248`, `layers=64`, `model=Qwen/Qwen3.8-27B-FP8`, `108.426 tok/s`, `EXACT` / `EXACT_256`, `7.15 s` cold start, `1.01 MB` static ELF, `AMD_RAS_DELTA=0`, `XID_DELTA=0` |
-
-## Quick Install (`v2.0.3`)
-
-Pick your platform, verify the SHA-256 checksum, and put `omc` on your `PATH`.
-
-### Linux AArch64 (NVIDIA DGX Spark, Raspberry Pi 5, ARM64 servers)
-
-```sh
-curl -fsSLO https://github.com/drakestapleton/omega-compiler/releases/download/v2.0.3/omega-compiler-2.0.3-linux-aarch64.tar.gz
-curl -fsSLO https://github.com/drakestapleton/omega-compiler/releases/download/v2.0.3/SHA256SUMS.txt
-sha256sum --ignore-missing -c SHA256SUMS.txt
-tar -xzf omega-compiler-2.0.3-linux-aarch64.tar.gz
-cd omega-compiler-2.0.3-linux-aarch64
-./omc --gpu-doctor
-```
-
-### Linux x86-64 (also Windows WSL 2)
-
-```sh
-curl -fsSLO https://github.com/drakestapleton/omega-compiler/releases/download/v2.0.3/omega-compiler-2.0.3-linux-x86_64.tar.gz
-curl -fsSLO https://github.com/drakestapleton/omega-compiler/releases/download/v2.0.3/SHA256SUMS.txt
-sha256sum --ignore-missing -c SHA256SUMS.txt
-tar -xzf omega-compiler-2.0.3-linux-x86_64.tar.gz
-cd omega-compiler-2.0.3-linux-x86_64
-./omc --gpu-doctor
-```
-
-### Apple Silicon macOS (arm64)
-
-```sh
-curl -fsSLO https://github.com/drakestapleton/omega-compiler/releases/download/v2.0.3/omega-compiler-2.0.3-macos-arm64.tar.gz
-curl -fsSLO https://github.com/drakestapleton/omega-compiler/releases/download/v2.0.3/SHA256SUMS.txt
-shasum -a 256 --ignore-missing -c SHA256SUMS.txt
-tar -xzf omega-compiler-2.0.3-macos-arm64.tar.gz
-cd omega-compiler-2.0.3-macos-arm64
-./omc --gpu-doctor
-```
-
-### Cold-bootstrap source tarball only
-
-Inspect and build from the 408-byte `seed0.hex` without cloning git:
-
-```sh
-curl -fsSLO https://github.com/drakestapleton/omega-compiler/releases/download/v2.0.3/omega-seed-2.0.3.tar.gz
-tar -xzf omega-seed-2.0.3.tar.gz
-cd omega-compiler-2.0.3
-sh seed/omega-from-seed.sh
-```
-
-## Runnable Examples (`examples/spark/` & `examples/uncol/`, Source Checkout)
-
-```sh
-# Run from an omega-compiler source checkout or unpacked omega-seed-2.0.3 directory
-# (optionally set OMC=/path/to/omega-compiler-2.0.3-<platform>/omc from a prebuilt release tarball)
 case "$(uname -s):$(uname -m)" in
   Linux:aarch64) OMC="${OMC:-./seed/out/omc}"; HOST_TARGET="a64linux" ;;
   Linux:x86_64)  OMC="${OMC:-./seed/out/omc-x86_64}"; HOST_TARGET="x86linux" ;;
@@ -363,14 +202,14 @@ case "$(uname -s):$(uname -m)" in
   *) echo "Unsupported host: $(uname -s):$(uname -m)" >&2; exit 1 ;;
 esac
 
-# Linux hosts: single-file Spark GPU examples (--host-only offline; --run live on DGX Spark GB10)
+# Linux hosts: offline host-only verification of Spark GPU examples (use --run on GB10)
 if [ "$HOST_TARGET" != "a64macos" ]; then
   "$OMC" --target "$HOST_TARGET" --out /tmp/ex01 < examples/spark/01_vecadd_spark.om && chmod +x /tmp/ex01 && /tmp/ex01 --host-only
   "$OMC" --target "$HOST_TARGET" --out /tmp/ex02 < examples/spark/02_tile_mxfp4_spark.om && chmod +x /tmp/ex02 && /tmp/ex02 --host-only
   "$OMC" --target "$HOST_TARGET" --out /tmp/ex03 < examples/spark/03_bf16_hmma_spark.om && chmod +x /tmp/ex03 && /tmp/ex03 --host-only
 fi
 
-# All 3 host OS/ISAs: built-in SM121 emit, disassembler (--pairs), ELF64 cubin packing, UNCOL SEMANTIC_ID & Evidentia .evp
+# All 3 host platforms: SM121 disasm/cubin, multi-language SEMANTIC_ID, CUDA->cubin, Lean->Evidentia
 sh examples/spark/04_disasm_and_cubin.sh "$OMC"
 "$OMC" --mode python --sem-id < examples/uncol/mix.py
 "$OMC" --lang-spec examples/uncol/swift.lang.tsv --sem-id < examples/uncol/mix.swift
@@ -378,31 +217,62 @@ sh examples/spark/04_disasm_and_cubin.sh "$OMC"
 "$OMC" --mode lean --emit-evp --out /tmp/ident.evp < examples/uncol/ident.lean
 ```
 
-## Cold Bootstrap From the Minimal Seed
-
-On Linux AArch64 or Linux x86-64, `sh seed/omega-from-seed.sh` walks the entire cold-start chain using only POSIX `sh` and `printf` (`seed/rung0/load0.sh`):
-
-- **Linux AArch64** (`seed/rung0/seed0.hex`, 408 bytes) -> `hex1` (776 B) -> `asm2` (2,464 B) -> `om4` (16,200 B) -> `omc` bit-exact fixpoint -> unified `seed/out/omc` (monorepo reference `7,285,292` B, `2,800 ms` / `2.80 s`)
-- **Linux x86-64** (`seed/substrate/m2_multi_isa/seed0_x86_64.hex`, 328 bytes) -> `hex1_x86_64` (888 B) -> `asm2_x86_64` (2,134 B) -> `om4_x86_64` (15,950 B) -> `stage2 == stage3` fixpoint -> unified `uni_stage1 == uni_stage2` fixpoint -> `seed/out/omc-x86_64` (monorepo reference `8,507,035` B)
-
-To build and cross-compile all three host binaries (`seed/out/omc`, `seed/out/omc-x86_64`, and `seed/out/omc-macos`) from either Linux host:
+### Full release gate
 
 ```sh
-sh seed/build-hosts.sh
+# Offline host gate (front ends, targets, 34 embedded apps, negative controls)
+bash seed/omc/gate-release-strict.sh \
+  --repo-root . \
+  --omc ./seed/out/omc \
+  --x86 ./seed/out/omc-x86_64 \
+  --macos ./seed/out/omc-macos \
+  --skip-crucible
+
+# Live DGX Spark GB10 hardware gate (requires GB10 GPU + monotonic dmesg XID_DELTA=0 check)
+bash seed/omc/gate-release-strict.sh --repo-root . --omc ./seed/out/omc --gb10 --skip-crucible
 ```
 
-## Docs and Related Links
+---
 
-| Resource | Purpose |
-|---|---|
-| [docs/SPARK-GPU-DRIVER.md](docs/SPARK-GPU-DRIVER.md) | 6-stage DGX Spark Blackwell GPU driver & Realized UNCOL architecture guide |
+## Hardware Verification Scope
+
+| Workload | Target / Environment | Status | Details |
+| --- | --- | --- | --- |
+| Compiler bootstrap, multi-language subsets, 17 targets, 34 `--build-app` tools | Linux AArch64, Linux x86-64, Apple Silicon macOS (offline) | `HOST_VERIFIED` | Bit-exact seed fixpoint on AArch64 and x86-64; native macOS fixpoint; strict release gate and negative controls pass. |
+| `examples/spark/01_vecadd_spark --run` | NVIDIA DGX Spark GB10 (Mode A) | `MICROKERNEL_SASS_PASS` | `workload_kind=vecadd_u32_4096`, `payload_bytes=512`, `n=4096`, `mismatch=0`, `XID_DELTA=0` (Verified on 2026-12-26 UTC). |
+| `examples/spark/02_tile_mxfp4_spark --run` | NVIDIA DGX Spark GB10 (Mode A) | `FULL_WORKLOAD_GPU_PASS` | `workload_kind=gemm`, `payload_bytes=409600`, `gemm_shape=4096x2x16_mxfp4_moe`, 0-ULP CPU parity, `XID_DELTA=0` (Verified on 2026-12-26 UTC). |
+| `examples/spark/03_bf16_hmma_spark --run` | NVIDIA DGX Spark GB10 (Mode A) | `FULL_WORKLOAD_GPU_PASS` | `workload_kind=gemm`, `payload_bytes=11264`, `gemm_shape=64x32x16`, `checked=2048`, `mismatch=0`, `XID_DELTA=0` (Verified on 2026-12-26 UTC). |
+| Direct VFIO BAR0 doorbell & `OMMA.SF` kernel | NVIDIA DGX Spark GB10 (Mode B, initrd IORT) | `MICROKERNEL_SASS_PASS` | `workload_kind=vfio_bar0_doorbell_reflex_and_omma_sp1p`, `payload_bytes=256`, `p50_ns=9376`, `XID_DELTA=0` (Verified on 2026-12-06 UTC, historical receipt). |
+| Stock unpatched ACPI IORT VFIO bind (`000f:01:00.0`) | NVIDIA DGX Spark GB10 (stock IORT) | `BLOCKED_HARDWARE` | Stock `remap_permitted=0` requires opt-in in-memory early-initrd `spark-iort-patch` for Mode B. |
+| NVIDIA B300 (`sm_103`), AMD KFD (`gfx942`), Intel Xe (`Xe2`/`Xe3`) | Spark host (no attached B300/AMD/Intel silicon) | `BLOCKED_HARDWARE` | Offline codegen and host selftests pass (`HOST_VERIFIED`); physical hardware absent on Spark test host. |
+| Historical cloud inference (`Qwen/Qwen3.8-27B-FP8`) | NVIDIA H200 SXM (`sm_90`) / AMD MI325X (`gfx942`) | `FULL_WORKLOAD_GPU_PASS` | `workload_kind=transformer`, `payload_bytes=27520000000`, `layers=64`, `tokens=256`, `XID_DELTA=0`, `AMD_RAS_DELTA=0` (Verified on 2026-12-13 and 2026-12-16 UTC in `omega-mv`). |
+
+---
+
+## Scope and Limitations
+
+- **Bounded external language subsets:** `--mode c|python|rust|go|zig|js|cuda|lean` and `--lang-spec` do not claim full compliance with ISO C, CPython, `rustc`, Go, Zig, ECMAScript, NVCC, or Lean 4. They target scalar integer/float functions (plus parsed-AST elementwise CUDA `__global__` kernels and bounded Lean theorems) and reject unsupported constructs fail-closed.
+- **Standalone entry points:** External-mode standalone executables use a uniform integer-returning `main` signature (differing from standard Rust, Go, Zig, or top-level Python script conventions).
+- **Windows:** No native `.exe` compiler is shipped; Windows users run the Linux x86-64 binary inside WSL 2.
+- **Linux-only runtime apps:** GPU driver utilities and ELF64 shared-library tools (`driver spark`, `bridge-shlib`, `amd-kfd-launch`, `intel-xe3-launch`) use Linux syscalls and are rejected on macOS.
+- **Model weights:** Built-in LLM and diffusion apps do not bundle weights; users supply their own weight files.
+- **No prebuilt binaries in git:** Cloning this repository provides source only; use a GitHub Release archive or run `sh seed/omega-from-seed.sh` on Linux.
+
+---
+
+## Documentation
+
+| File / Link | Description |
+| --- | --- |
+| [docs/SPARK-GPU-DRIVER.md](docs/SPARK-GPU-DRIVER.md) | DGX Spark Blackwell GPU driver and compiler architecture |
 | [gpu/spark/vfio/README.md](gpu/spark/vfio/README.md) | Direct VFIO / ARM SMMUv3 / GSP-RM driver suite |
 | [gpu/spark/LEGAL.md](gpu/spark/LEGAL.md) | Clean-room provenance, firmware policy, and trademark notice |
-| [docs/one_layer/OMEGESE.md](docs/one_layer/OMEGESE.md) | Language specification |
-| [docs/PROMPT-KIT.md](docs/PROMPT-KIT.md) | Concise coding-agent guide and idioms |
-| [drakestapleton/omega-mv](https://github.com/drakestapleton/omega-mv) | Full Sovereign Intelligence monorepo, GPU stack, proofs, and immutable evidence |
+| [docs/one_layer/OMEGESE.md](docs/one_layer/OMEGESE.md) | Omega language specification |
+| [docs/PROMPT-KIT.md](docs/PROMPT-KIT.md) | CLI and coding-agent usage examples |
+| [apps/omega-diffusion/README.md](apps/omega-diffusion/README.md) | Standalone diffusion worker build and offline audit instructions |
+| [drakestapleton/omega-mv](https://github.com/drakestapleton/omega-mv) | Monorepo with extended benchmarks, proofs, compatibility matrix, and receipts |
 
-Seeded from `drakestapleton/omega-mv` tag `v2.0.3` (commit `120c1ba22011fd23d684c86134a2d4084b19cd2b`). Historical pin tables under `seed/challenge/expected*.txt` retain the original monorepo digests for reference. GitHub Release `SHA256SUMS.txt` provides checksums for the four compressed release archives (`omega-compiler-2.0.3-linux-aarch64.tar.gz`, `omega-compiler-2.0.3-linux-x86_64.tar.gz`, `omega-compiler-2.0.3-macos-arm64.tar.gz`, and `omega-seed-2.0.3.tar.gz`); because this standalone distribution normalizes source SPDX headers to `MIT`, the emitted MIT compiler binaries carry their own digests in `seed/out/{omc,omc-macos,omc-x86_64}.sha256` rather than the monorepo reference digests listed above.
+Seeded from `drakestapleton/omega-mv` tag `v2.0.3` (`120c1ba22011fd23d684c86134a2d4084b19cd2b`). Historical pin tables under `seed/challenge/expected*.txt` retain the original monorepo digests for reference.
 
 ## License
 
