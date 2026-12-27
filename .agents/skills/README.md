@@ -12,6 +12,8 @@ Give your coding assistant the syntax, compiler workflow and examples for Omeges
 
 ## Use the skills
 
+Agents start each task by [refreshing the harness and checking the compiler](omega-language/SKILL.md#start-every-omega-task-here). That check uses the live release metadata, so an older download can discover newer instructions.
+
 **Working in omega-compiler?** Open the repository root in a new Codex session. Codex discovers the guides in `.agents/skills/`. Try this prompt.
 
 > Use $omega-language to compile hello.om on this machine. Compare stdout and exit status with the fixtures. Explain how the program checks for a short write.

@@ -6,7 +6,9 @@ license: MIT
 <!-- SPDX-License-Identifier: MIT -->
 # Writing Omega
 
-Start with the [language guide](../omega-language/SKILL.md). Work from a small program with a known output. Preserve the existing dialect, target and order of source units.
+First, [refresh the Omega harness and verify the compiler](../omega-language/SKILL.md#start-every-omega-task-here) against the [live manifest](https://omegese.com/CURRENT.tsv). Read the refreshed copy of this guide before proceeding.
+
+Work from a small program with a known output. Preserve the existing dialect, target and order of source units.
 
 ## Write the body
 

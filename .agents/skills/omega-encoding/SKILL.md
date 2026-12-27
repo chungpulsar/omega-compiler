@@ -6,6 +6,8 @@ license: MIT
 <!-- SPDX-License-Identifier: MIT -->
 # Diagnose Omega source
 
+First, [refresh the Omega harness and verify the compiler](../omega-language/SKILL.md#start-every-omega-task-here) against the [live manifest](https://omegese.com/CURRENT.tsv). Read the refreshed copy of this guide before proceeding.
+
 Reproduce with the project's compiler and target in a fresh directory. Keep the compiler's stderr and status separate from the executable's stdout, stderr and status. Only run a newly produced file after successful compilation.
 
 ## Read the first compiler error

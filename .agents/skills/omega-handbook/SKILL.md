@@ -6,6 +6,8 @@ license: MIT
 <!-- SPDX-License-Identifier: MIT -->
 # Omega handbook
 
+First, [refresh the Omega harness and verify the compiler](../omega-language/SKILL.md#start-every-omega-task-here) against the [live manifest](https://omegese.com/CURRENT.tsv). Read the refreshed copy of this guide before proceeding.
+
 Start with the question to answer. Match examples and source to the compiler revision in use. A checkout contains `docs/one_layer/OMEGESE.md`, `docs/PROMPT-KIT.md` and `seed/omc/omc.om`. For the current public release, use the [specification](https://omegese.com/spec.md), [compiler source](https://omegese.com/downloads/latest/omc.om) and [release manifest](https://omegese.com/CURRENT.tsv).
 
 ## Where to look

@@ -1,62 +1,69 @@
 # omega-compiler
 
-`omc` (`v2.0.3`) is a self-contained, MIT-licensed compiler that builds itself from a 408-byte AArch64 seed (or a 328-byte x86-64 seed) using only POSIX `sh` and `printf`. It is built for quiet technical independence: one small, readable toolchain you can inspect from first byte to final binary and carry forward on your own hardware.
+`omc` is a self-contained, MIT-licensed compiler that builds itself from a 408-byte AArch64 seed (or a 328-byte x86-64 seed) using only POSIX `sh` and `printf`. It is built for quiet technical independence: one small, readable toolchain you can inspect from first byte to final binary and carry forward on your own hardware.
 
-`omc` compiles Omega source, along with bounded fail-closed subsets of several common source syntaxes, directly to native CPU executables, WebAssembly, SPIR-V, WGSL, and GPU machine code. Each platform ships as a single executable (`7.16 MiB` on Linux AArch64, `7.35 MiB` on Apple Silicon macOS, `8.38 MiB` on Linux x86-64) with embedded target tables, an SM121 disassembler and binary inspector, a read-only hardware probe (`--gpu-doctor`), and 34 built-in tools (`--build-app`).
+`omc` compiles Omega source, along with bounded fail-closed subsets of several common source syntaxes, directly to native CPU executables, WebAssembly, SPIR-V, WGSL, and GPU machine code. Each platform ships as a single executable with embedded target tables, an SM121 disassembler and binary inspector, a read-only hardware probe (`--gpu-doctor`), and built-in tools (`--build-app`).
 
 ## Coding with an AI assistant
 
-[Read the Omega coding skills](.agents/skills/README.md) or [download them together](https://omegese.com/downloads/#skills). Open this repo in Codex for automatic discovery. Other assistants can start with [the language guide](.agents/skills/omega-language/SKILL.md). The examples include expected output, compiler diagnostics and runtime traps.
+Start by [refreshing the harness and compiler](#refresh-the-omega-harness-and-compiler). [Read the Omega coding skills](.agents/skills/README.md) or [download them together](https://omegese.com/downloads/#skills). Open this repo in Codex for automatic discovery. Other assistants can start with [the language guide](.agents/skills/omega-language/SKILL.md). The examples include expected output, compiler diagnostics and runtime traps.
 
 ---
 
-## Quick Start (`v2.0.3`)
+## Quick Start
 
-### Option 1: Prebuilt binary
+### Refresh the Omega harness and compiler
 
-Download the archive for your platform, verify `SHA256SUMS.txt`, and run `--gpu-doctor` (read-only hardware probe):
+For each new Omega task, check the [current release](https://omegese.com/CURRENT.tsv) and [published checksums](https://omegese.com/SHA256SUMS.txt) first. The [downloads page](https://omegese.com/downloads/) provides the native compiler, coding skills and setup instructions. This checkout and a GitHub release can predate the published binaries.
 
-**Linux AArch64 (DGX Spark, Raspberry Pi 5, ARM64 servers)**
+The commands below stage a verified toolchain in a fresh directory. They use `curl`, `unzip` and either `sha256sum` or `shasum`. They leave existing installations and project edits intact.
 
 ```sh
-curl -fsSLO https://github.com/drakestapleton/omega-compiler/releases/download/v2.0.3/omega-compiler-2.0.3-linux-aarch64.tar.gz
-curl -fsSLO https://github.com/drakestapleton/omega-compiler/releases/download/v2.0.3/SHA256SUMS.txt
-sha256sum --ignore-missing -c SHA256SUMS.txt
-tar -xzf omega-compiler-2.0.3-linux-aarch64.tar.gz
-cd omega-compiler-2.0.3-linux-aarch64
-./omc --gpu-doctor
+set -eu
+case "$(uname -s)-$(uname -m)" in
+  Linux-aarch64) file=omc-linux-arm64; field=omc_a64_sha256 ;;
+  Linux-x86_64)  file=omc-linux-x86_64; field=omc_x86_sha256 ;;
+  Darwin-arm64)  file=omc-macos-arm64; field=omc_macos_sha256 ;;
+  *) echo "Check the downloads page for this host" >&2; exit 1 ;;
+esac
+root=https://omegese.com
+kit=$(mktemp -d)
+cd "$kit"
+digest() {
+  if command -v sha256sum >/dev/null; then sha256sum "$1"
+  else shasum -a 256 "$1"; fi
+}
+fetch_checked() {
+  expected=$(awk -v path="$1" '$2 == path {print $1}' SHA256SUMS.txt)
+  curl -fsS "$root/$1" -o "$2"
+  actual=$(digest "$2")
+  test "${actual%% *}" = "$expected" || { echo "Checksum mismatch for $1" >&2; exit 1; }
+}
+curl -fsS "$root/SHA256SUMS.txt" -o SHA256SUMS.txt
+fetch_checked CURRENT.tsv CURRENT.tsv
+fetch_checked downloads/latest/omega-skills.zip omega-skills.zip
+fetch_checked prompt.txt prompt.txt
+fetch_checked spec.md spec.md
+fetch_checked "downloads/latest/$file" omc
+expected=$(awk -v key="$field" '$1 == key {print $2}' CURRENT.tsv)
+actual=$(digest omc)
+test "${actual%% *}" = "$expected" || { echo "Compiler and manifest differ" >&2; exit 1; }
+curl -fsS "$root/SHA256SUMS.txt" -o after.txt
+cmp SHA256SUMS.txt after.txt || { echo "Release changed. Restart the refresh." >&2; exit 1; }
+unzip -q omega-skills.zip
+chmod +x omc
+export OMC="$PWD/omc"
+awk '$1 == "release_version" {print "Omega", $2}' CURRENT.tsv
+printf 'Compiler %s\nSkills %s\n' "$OMC" "$PWD/omega-skills"
 ```
 
-**Linux x86-64 (and Windows WSL 2)**
+Read `omega-skills/omega-language/SKILL.md`, the relevant refreshed guides and `prompt.txt`. Use `spec.md` for language details. This refresh applies to the current task. For persistent discovery, follow the [skill installation instructions](.agents/skills/README.md). If your project uses a managed harness, run its refresh and verify the resulting files instead of overwriting it.
+
+### Cold bootstrap from source
+
+To reproduce the source in a particular checkout, start in its repository root on Linux ARM64 or x86-64. A fresh clone contains no prebuilt binaries under `seed/out/`. The bootstrap uses POSIX `sh` and `printf`.
 
 ```sh
-curl -fsSLO https://github.com/drakestapleton/omega-compiler/releases/download/v2.0.3/omega-compiler-2.0.3-linux-x86_64.tar.gz
-curl -fsSLO https://github.com/drakestapleton/omega-compiler/releases/download/v2.0.3/SHA256SUMS.txt
-sha256sum --ignore-missing -c SHA256SUMS.txt
-tar -xzf omega-compiler-2.0.3-linux-x86_64.tar.gz
-cd omega-compiler-2.0.3-linux-x86_64
-./omc --gpu-doctor
-```
-
-**Apple Silicon macOS (arm64)**
-
-```sh
-curl -fsSLO https://github.com/drakestapleton/omega-compiler/releases/download/v2.0.3/omega-compiler-2.0.3-macos-arm64.tar.gz
-curl -fsSLO https://github.com/drakestapleton/omega-compiler/releases/download/v2.0.3/SHA256SUMS.txt
-shasum -a 256 --ignore-missing -c SHA256SUMS.txt
-tar -xzf omega-compiler-2.0.3-macos-arm64.tar.gz
-cd omega-compiler-2.0.3-macos-arm64
-./omc --gpu-doctor
-```
-
-### Option 2: Cold bootstrap from source
-
-A fresh git clone contains no prebuilt binaries under `seed/out/`. On Linux AArch64 or Linux x86-64, you can rebuild `omc` from the hex seed using only POSIX `sh` and `printf`:
-
-```sh
-curl -fsSLO https://github.com/drakestapleton/omega-compiler/releases/download/v2.0.3/omega-seed-2.0.3.tar.gz
-tar -xzf omega-seed-2.0.3.tar.gz
-cd omega-compiler-2.0.3
 sh seed/omega-from-seed.sh
 ```
 
@@ -70,13 +77,13 @@ sh seed/build-hosts.sh
 
 ```sh
 # Linux AArch64
-printf 'fn main to int\nret 7\nend\n' | ./omc --out seven && chmod +x seven && { ./seven; echo "exit=$?"; }
+printf 'fn main to int\nret 7\nend\n' | ./omc --out seven && chmod +x seven && { status=0; ./seven || status=$?; echo "exit=$status"; }
 
 # Linux x86-64 / WSL 2
-printf 'target x86linux\nfn main to int\nret 7\nend\n' | ./omc --out seven && chmod +x seven && { ./seven; echo "exit=$?"; }
+printf 'target x86linux\nfn main to int\nret 7\nend\n' | ./omc --out seven && chmod +x seven && { status=0; ./seven || status=$?; echo "exit=$status"; }
 
 # Apple Silicon macOS
-printf 'target a64macos\nfn main to int\nret 7\nend\n' | ./omc --out seven && codesign -s - -f seven && chmod +x seven && { ./seven; echo "exit=$?"; }
+printf 'target a64macos\nfn main to int\nret 7\nend\n' | ./omc --out seven && codesign -s - -f seven && chmod +x seven && { status=0; ./seven || status=$?; echo "exit=$status"; }
 ```
 
 ---
@@ -85,16 +92,10 @@ printf 'target a64macos\nfn main to int\nret 7\nend\n' | ./omc --out seven && co
 
 `sh seed/omega-from-seed.sh` builds the self-hosted compiler through four minimal stages (`seed/rung0/load0.sh`) and verifies a bit-exact fixpoint:
 
-- **Linux AArch64:** `seed/rung0/seed0.hex` (408 bytes) -> `hex1` (776 bytes) -> `asm2` (2,464 bytes) -> `om4` (16,200 bytes) -> `omc` fixpoint -> `seed/out/omc` (`7,506,076` bytes, ~2.8 s on DGX Spark Grace CPU).
-- **Linux x86-64:** `seed/substrate/m2_multi_isa/seed0_x86_64.hex` (328 bytes) -> `hex1_x86_64` (888 bytes) -> `asm2_x86_64` (2,134 bytes) -> `om4_x86_64` (15,950 bytes) -> `stage2 == stage3` fixpoint -> `uni_stage1 == uni_stage2` fixpoint -> `seed/out/omc-x86_64` (`8,791,547` bytes).
+- **Linux AArch64:** `seed/rung0/seed0.hex` (408 bytes) -> `hex1` (776 bytes) -> `asm2` (2,464 bytes) -> `om4` (16,200 bytes) -> `omc` fixpoint -> `seed/out/omc`.
+- **Linux x86-64:** `seed/substrate/m2_multi_isa/seed0_x86_64.hex` (328 bytes) -> `hex1_x86_64` (888 bytes) -> `asm2_x86_64` (2,134 bytes) -> `om4_x86_64` (15,950 bytes) -> `stage2 == stage3` fixpoint -> `uni_stage1 == uni_stage2` fixpoint -> `seed/out/omc-x86_64`.
 
-Built `v2.0.3` MIT host binary digests (`seed/out/`):
-
-| Binary | Platform & Format | Size | SHA-256 |
-| --- | --- | ---: | --- |
-| `seed/out/omc` | Linux AArch64 static ELF64 | `7,506,076` bytes (`7.16 MiB`) | `b1d4a2fc59c23d2c47b808c09975168c3c2b4483b0b2a3e4250ca60fd16e3885` |
-| `seed/out/omc-macos` | macOS arm64 Mach-O | `7,711,264` bytes (`7.35 MiB`) | `495a35ab7fa60f6a19db9f76acca124d5f7d742cd03edc003444aaeec9fd24e3` |
-| `seed/out/omc-x86_64` | Linux x86-64 static ELF64 | `8,791,547` bytes (`8.38 MiB`) | `ed68ed04788b3d237d70fff923886a4d3590f31c7680817f72796c9d7cb305e` |
+For published host binaries, resolve the current sizes and hashes from [CURRENT.tsv](https://omegese.com/CURRENT.tsv). For local builds, record the source revision and actual compiler digest.
 
 ---
 
@@ -120,7 +121,7 @@ printf 'fn add2(a: u64) -> u64 { return a + 2; }\n' | ./omc --mode rust --sem-id
 printf 'func add2(a uint64) uint64 { return a + 2 }\n' | ./omc --mode go --sem-id
 ```
 
-All three print `SEMANTIC_ID=227c8f852b8b2ff085a942568fa64e2df296972564a87b9480e3f4e77fb0b4ec`.
+Compare the three reported `SEMANTIC_ID` values. They should agree for these inputs.
 
 ---
 
@@ -132,7 +133,7 @@ On NVIDIA DGX Spark (Blackwell GB10, `sm_121`), `omc` compiles host CPU code, 12
 Single .om / .cu source
         |
         v
-   omc (v2.0.3)
+   omc
    |-- SM121 SASS emitter + address-WAR & latency checks
    |-- --disasm sm121 [--pairs] / --cubin / --inspect-cubin
    |-- Mode A (driver spark): NVRM/UVM ioctls -> GSP -> 48-SM GB10 (stock Ubuntu, no reboot)
@@ -196,7 +197,7 @@ Compile with `OMC_DIAGNOSTICS=1 ./omc --out mxfp4_spark < mxfp4_spark.om`. See [
 
 ## Runnable Examples and Verification (Source Checkout)
 
-From an `omega-compiler` git clone or unpacked `omega-seed-2.0.3` directory (after bootstrapping `seed/out/omc*`, or setting `OMC=/path/to/omc`):
+From an `omega-compiler` git clone or unpacked source archive (after bootstrapping `seed/out/omc*`, or setting `OMC=/path/to/omc`):
 
 ```sh
 case "$(uname -s):$(uname -m)" in
@@ -276,7 +277,7 @@ bash seed/omc/gate-release-strict.sh --repo-root . --omc ./seed/out/omc --gb10 -
 | [apps/omega-diffusion/README.md](apps/omega-diffusion/README.md) | Standalone diffusion worker build and offline audit instructions |
 | [drakestapleton/omega-mv](https://github.com/drakestapleton/omega-mv) | Monorepo with extended benchmarks, proofs, compatibility matrix, and receipts |
 
-Seeded from `drakestapleton/omega-mv` tag `v2.0.3` (`120c1ba22011fd23d684c86134a2d4084b19cd2b`). Historical pin tables under `seed/challenge/expected*.txt` retain the original monorepo digests for reference.
+For the source snapshot, consult the release history. Historical pin tables under `seed/challenge/expected*.txt` retain the original monorepo digests for reference.
 
 ## License
 

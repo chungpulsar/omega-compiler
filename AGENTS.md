@@ -1,4 +1,4 @@
 <!-- SPDX-License-Identifier: MIT -->
 # Working with Omega
 
-Before writing or reviewing `.om`, changing the compiler, or answering language questions, read [.agents/skills/omega-language/SKILL.md](.agents/skills/omega-language/SKILL.md). Use the other [coding skills](.agents/skills/README.md) as needed. Match the compiler, source revision and target. Keep diagnostics and runtime results separate.
+First, [refresh the Omega harness and verify the compiler](.agents/skills/omega-language/SKILL.md#start-every-omega-task-here). Resolve the latest published [manifest](https://omegese.com/CURRENT.tsv) yourself. Read the refreshed skills before writing or reviewing `.om`, changing the compiler, or answering language questions. Keep historical reproductions on their recorded toolchain.
