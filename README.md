@@ -4,6 +4,10 @@
 
 `omc` compiles Omega source, along with bounded fail-closed subsets of several common source syntaxes, directly to native CPU executables, WebAssembly, SPIR-V, WGSL, and GPU machine code. Each platform ships as a single executable (`7.16 MiB` on Linux AArch64, `7.35 MiB` on Apple Silicon macOS, `8.38 MiB` on Linux x86-64) with embedded target tables, an SM121 disassembler and binary inspector, a read-only hardware probe (`--gpu-doctor`), and 34 built-in tools (`--build-app`).
 
+## Coding with an AI assistant
+
+[Read the Omega coding skills](.agents/skills/README.md) or [download them together](https://omegese.com/downloads/#skills). Open this repo in Codex for automatic discovery. Other assistants can start with [the language guide](.agents/skills/omega-language/SKILL.md). The examples include expected output, compiler diagnostics and runtime traps.
+
 ---
 
 ## Quick Start (`v2.0.3`)
