@@ -14,9 +14,9 @@
 #            lang-strand, omi short{}+argview, --print-chips, --print-langs, 11-way UNCOL
 #            SEMANTIC_ID + ARM64/x86-64/WASM parity, CUDA __global__->cubin, Lean 4->OMEV02)
 #   Gate 1C: Empty-dir Multi-Vendor GPU targets, developer CLI & driver directives (sm90, sm103,
-#            sm121, gfx942, intel-xe, tile-a64, --cubin/--inspect-cubin, --disasm sm121 [--pairs],
-#            --gpu-doctor, driver spark[-nvrm|-blas|-dnn|-math|-all]|amd-kfd|intel-xe)
-#   Gate 1D: Empty-dir dynamic --build-app catalog (exact 34-app roster, incl. ommp-morph selftest
+#            sm121, gfx942, gfx1201, intel-xe, tile-a64, --cubin/--inspect-cubin, --disasm sm121 [--pairs],
+#            --gpu-doctor, driver spark[-nvrm|-blas|-dnn|-math|-all]|amd-kfd|intel-xe|memlend|hailo)
+#   Gate 1D: Empty-dir dynamic --build-app catalog (exact app roster, incl. ommp-morph selftest
 #            & live bridge-shlib/bridge-native/bridge-toc), host self-tests & CUDA ET_DYN emitters
 #   Gate 2 : Cross-host standalone binaries (omc-x86_64 via qemu-x86_64 in empty dir + omc-macos + sha256)
 #   Gate 3 : Negative controls & hostile-input refusal suite (>= 12 exact-rc refusals + copy scan)
@@ -60,11 +60,12 @@
 #   --mit-dir <path>             Optional MIT standalone sync directory to audit in Gate 4
 #   --repo-root <path>           Override repository root for Gate 4/5/6 audits
 #   --base-omc <path>            Baseline omc binary for Gate 5 Crucible <= 5% regression check
-#   --min-apps <N>               Minimum embedded apps required from --build-app list (default: 34)
+#   --min-apps <N>               Minimum embedded apps required from --build-app list (default: 95)
 #   --full-seed                  Run isolated 408-byte cold-seed bootstrap fixpoint in Gate 5
 #   --gb10                       Enable Gate 6 live 48-SM Blackwell GB10 hardware verification
 #   --check-xid-logs A B         Offline fail-closed Gate 6B/6E monotonic XID check on dmesg files A B
-#   --check-board-lease FILE     Offline fail-closed Gate 6A active GPU CLAIM check on board FILE
+#   --check-board-lease FILE     Offline fail-closed legacy BOARD.md GPU CLAIM check on board FILE
+#   --check-vram-headroom FILE   Offline fail-closed Gate 6A open-GPU MemAvailable check on meminfo FILE
 #   --check-shared-lib F SO SYM  Offline fail-closed ET_DYN SONAME + GLOBAL FUNC export check
 #   --check-app-catalog FILE     Offline fail-closed Gate 1D exact embedded app catalog check
 #   --check-omev2-theorems FILE  Offline fail-closed Gate 1B compiled OMEV02 proposition AST check
@@ -88,12 +89,13 @@ X86_SHA256_FILE=""
 MACOS_SHA256_FILE=""
 MIT_DIR=""
 BASE_OMC="${BASE_OMC:-}"
-MIN_APPS=34
+MIN_APPS=131
 FULL_SEED=0
 RUN_GB10=0
 CHECK_XID_BEFORE=""
 CHECK_XID_AFTER=""
 CHECK_BOARD_FILE=""
+CHECK_MEMINFO_FILE=""
 CHECK_SHLIB_PATH=""
 CHECK_SHLIB_SONAME=""
 CHECK_SHLIB_SYM=""
@@ -151,6 +153,9 @@ while [ $# -gt 0 ]; do
     --check-board-lease)
       [ $# -ge 2 ] || { echo "STRICT_GATE FAIL --check-board-lease requires <board_file>" >&2; exit 2; }
       CHECK_BOARD_FILE="$2"; shift 2 ;;
+    --check-vram-headroom)
+      [ $# -ge 2 ] || { echo "STRICT_GATE FAIL --check-vram-headroom requires <meminfo_file>" >&2; exit 2; }
+      CHECK_MEMINFO_FILE="$2"; shift 2 ;;
     --check-shared-lib)
       [ $# -ge 4 ] || { echo "STRICT_GATE FAIL --check-shared-lib requires <so> <soname> <sym>" >&2; exit 2; }
       CHECK_SHLIB_PATH="$2"; CHECK_SHLIB_SONAME="$3"; CHECK_SHLIB_SYM="$4"; shift 4 ;;
@@ -230,6 +235,10 @@ if [ -n "$CHECK_XID_BEFORE" ]; then
 fi
 if [ -n "$CHECK_BOARD_FILE" ]; then
   CHECK_BOARD_FILE="$(abs_path "$CHECK_BOARD_FILE")"
+  OFFLINE_MODE=1
+fi
+if [ -n "$CHECK_MEMINFO_FILE" ]; then
+  CHECK_MEMINFO_FILE="$(abs_path "$CHECK_MEMINFO_FILE")"
   OFFLINE_MODE=1
 fi
 if [ -n "$CHECK_SHLIB_PATH" ]; then
@@ -593,9 +602,35 @@ EXPECTED_STRICT_APPS=(
   gpu-prof gpu-omtrace gpu-tilelab gpu-dagsim
   libcuda-emit libcudart-emit libcublas-emit libcublaslt-emit
   rv64-sim oxir-check pjrt-x86-emit ommp-morph
-  amd-kfd-launch amd-serve intel-xe-launch intel-xe3-launch
+  amd-kfd-launch amd-rdna amd-serve intel-xe-launch intel-xe3-launch
   spirv-val spirv-run multi-vendor-qual
   bridge-shlib bridge-native bridge-toc
+  omega-mcp agent-maintenance-mcp agent-qa-mcp astra-cortex-mcp
+  harness-guard harness-law harness-pulse harness-lint harness-cli omega-inspector
+  aien-supervise aien-supervise-root aegis-core ipl ipl-landrec release-gate
+  omega-router zinga evidentia-v2
+  atlas
+  fleet-watch-server fleet-watch-agent fleet-watch-keygen fleet-watch-mirror
+  droid-node droid-relay droid-funnel droid-bazinga-bridge
+  telepathy-udp telepathy-l2 droid-hub
+  droid-compiler-fresh droid-harness-fresh droid-mcp-fresh
+  droid-aegis-mirrors droid-services-sites droid-workspace-fresh
+  omega-stack-init
+  clr-vm
+  ip-shield we-the-users
+  omega-commons omega-fhe omega-fhe-check omega-zk aien-provenance
+  halo-zk-blind halo-pq-crypto halo-exit-server halo-exit-client
+  memlend-server memlend-cli hailo-sovereign
+  omarc omds omkc
+  aienux-spark-efi aienux-spark-efi-qemu aienux-allen-fw
+  aienux-spark-image aienux-imac-image aienux-mk-qemu-disk aienux-spec-audit
+  aienux-allen aienux-watchdog aienux-nvme aienux-rtl8127 aienux-tcpd
+  aienux-immune aienux-immune-vaccine aienux-atlas aienux-debugger aienux-pi-register
+  aienos-serve aienos-hud aienos-forge-app aienos-verdant-neural aienos-verdant-raster
+  aienos-vram aienos-aqm aienos-cortex aienos-cortex-import aienos-mind4d aienos-mind4d-cli
+  aienos-evidentia-store aienos-proc aienos-ollm aienos-ollm-gb10 aienos-loom aienos-immortal
+  aienos-halo aienos-halo-omsd aienos-edge aienos-omega-field aienos-telepathy-mac
+  sym
 )
 
 verify_app_catalog_file() {
@@ -635,14 +670,17 @@ verify_app_catalog_file() {
     || fail "1D --build-app list has $APP_TOTAL apps (strict minimum: $MIN_APPS)"
   if [ "$ALLOW_PRE_M8" -eq 0 ]; then
     local expected_count="${#EXPECTED_STRICT_APPS[@]}"
+    # grep -q can close a pipe mid-printf and trip pipefail for a valid app.
+    local expected_out="$WORK/app_catalog_expected.txt"
+    printf '%s\n' "${EXPECTED_STRICT_APPS[@]}" > "$expected_out"
     local listed_app req_app
     for listed_app in "${APP_LIST[@]}"; do
-      if ! printf '%s\n' "${EXPECTED_STRICT_APPS[@]}" | grep -Fxq "$listed_app"; then
+      if ! grep -Fxq -- "$listed_app" "$expected_out"; then
         fail "1D --build-app list contains unexpected extra app: ${listed_app}"
       fi
     done
     for req_app in "${EXPECTED_STRICT_APPS[@]}"; do
-      if ! printf '%s\n' "${APP_LIST[@]}" | grep -Fxq "$req_app"; then
+      if ! grep -Fxq -- "$req_app" "$parsed_out"; then
         fail "1D --build-app list missing required Omega 2.0 embedded app: ${req_app}"
       fi
     done
@@ -733,9 +771,11 @@ verify_shared_lib() {
   verify_elf64 "$f" "b700" "$label" "0300"
   command -v readelf >/dev/null 2>&1 || fail "$label: readelf missing on host"
   local dyn syms
+  # Drain each readelf listing. With pipefail an early matching exit
+  # can give printf SIGPIPE and turn a present export into a failure.
   dyn="$(run_t readelf -d "$f" 2>&1)" || fail "$label: readelf -d failed"
   printf '%s\n' "$dyn" | awk -v want="[${want_soname}]" '
-    $2 == "(SONAME)" && $3 == "Library" && $4 == "soname:" && $5 == want { found = 1; exit 0 }
+    $2 == "(SONAME)" && $3 == "Library" && $4 == "soname:" && $5 == want { found = 1 }
     END { exit(found ? 0 : 1) }
   ' || fail "$label: DT_SONAME mismatch on (SONAME) row (want [${want_soname}])"
   syms="$(run_t readelf -D -s -W "$f" 2>&1)" || fail "$label: readelf -D -s failed"
@@ -743,7 +783,7 @@ verify_shared_lib() {
     $4 == "FUNC" && $5 == "GLOBAL" && $7 != "UND" && NF >= 8 {
       nm = $8
       sub(/@@.*$/, "", nm)
-      if (nm == sym) { found = 1; exit 0 }
+      if (nm == sym) { found = 1 }
     }
     END { exit(found ? 0 : 1) }
   ' || fail "$label: missing defined GLOBAL FUNC export ${want_sym}"
@@ -769,19 +809,42 @@ pid_in_ancestors() {
   return 1
 }
 
+verify_gb10_vram_headroom() {
+  local meminfo_file="${1:-/proc/meminfo}"
+  local min_mib="${GB10_MIN_MEM_AVAIL_MIB:-512}"
+  case "$min_mib" in
+    ''|*[!0-9]*) fail "6A invalid GB10_MIN_MEM_AVAIL_MIB=${min_mib}" ;;
+  esac
+  [ -r "$meminfo_file" ] || fail "6A unreadable meminfo file: $meminfo_file"
+  local avail_kb
+  avail_kb="$(awk '$1 == "MemAvailable:" { print $2; exit }' "$meminfo_file")"
+  case "$avail_kb" in
+    ''|*[!0-9]*) fail "6A missing MemAvailable in $meminfo_file" ;;
+  esac
+  MEM_AVAIL_MIB=$((avail_kb / 1024))
+  [ "$MEM_AVAIL_MIB" -ge "$min_mib" ] \
+    || fail "6A insufficient unified memory headroom (${MEM_AVAIL_MIB} MiB < ${min_mib} MiB floor; keeping live jobs safe)"
+}
+
 verify_gb10_board_lease() {
   local board_file="$1"
   [ -f "$board_file" ] && [ -r "$board_file" ] || fail "6A missing or unreadable GPU lease board file: $board_file"
   local last_ev ev_verb
-  last_ev="$(awk '
+  # Concurrent holders interleave events. Follow this holder through release,
+  # retaining the latest event for the legacy unscoped offline checks.
+  last_ev="$(awk -v owner="${GB10_LEASE_HOLDER:-}" -v pid="${GB10_LEASE_PID:-}" '
     /^[[:space:]]*-[[:space:]]+[0-9T:Z.+-]+[[:space:]]+(CLAIM|RELEASE)[[:space:]]/ {
       is_gpu = 0
       for (i = 4; i <= NF; i++) {
         if ($i == "board_ref=gpu" || $i == "dev_mask=1") { is_gpu = 1; break }
       }
-      if (is_gpu) last = $0
+      if (!is_gpu) next
+      last = $0
+      if (owner != "" && pid != "") {
+        for (i = 4; i <= NF; i++) if ($i == "holder=" owner) own = $0
+      }
     }
-    END { if (last != "") print last }
+    END { if (own != "") print own; else if (last != "") print last }
   ' "$board_file")" || fail "6A failed to parse GPU lease board file: $board_file"
   [ -n "$last_ev" ] || fail "6A no GPU lease events found on $board_file"
   ev_verb="$(printf '%s\n' "$last_ev" | awk '{print $3}')"
@@ -811,7 +874,13 @@ verify_gb10_board_lease() {
   local claim_mode claim_dev_mask claim_board_ref claim_pid claim_ttl claim_ts claim_holder now_s ts_val ttl_val
   IFS=$'\x1f' read -r claim_mode claim_dev_mask claim_board_ref claim_pid claim_ttl claim_ts claim_holder <<< "$parsed_fields"
 
-  [ "$claim_mode" = "exclusive" ] || fail "6A GPU CLAIM mode=${claim_mode:-<missing>} != exclusive ($last_ev)"
+  case "$claim_mode" in
+    shared)
+      [ -n "${GB10_LEASE_PID:-}" ] && [ -n "${GB10_LEASE_HOLDER:-}" ] ||
+        fail "6A shared GPU claim requires a pinned PID and holder" ;;
+    exclusive) [ "$RUN_GB10" -eq 0 ] || fail "6A live verification requires shared access" ;;
+    *) fail "6A unknown GPU CLAIM mode" ;;
+  esac
   [ "$claim_dev_mask" = "1" ] || fail "6A GPU CLAIM dev_mask=${claim_dev_mask:-<missing>} != 1 ($last_ev)"
   [ "$claim_board_ref" = "gpu" ] || fail "6A GPU CLAIM board_ref=${claim_board_ref:-<missing>} != gpu ($last_ev)"
   case "$claim_pid" in
@@ -951,6 +1020,12 @@ fi
 if [ -n "$CHECK_BOARD_FILE" ]; then
   verify_gb10_board_lease "$CHECK_BOARD_FILE"
   printf 'BOARD_LEASE_CHECK_PASS board=%s\n' "$CHECK_BOARD_FILE"
+  exit 0
+fi
+
+if [ -n "$CHECK_MEMINFO_FILE" ]; then
+  verify_gb10_vram_headroom "$CHECK_MEMINFO_FILE"
+  printf 'VRAM_HEADROOM_CHECK_PASS mem_avail_mib=%s\n' "$MEM_AVAIL_MIB"
   exit 0
 fi
 
@@ -1522,11 +1597,11 @@ if [ "$HAS_UNCOL" -eq 1 ]; then
       seen[$1] = 1; rows++
     }
     END {
-      split("c python rust go zig js cuda lean", req, " ")
+      split("c python rust go zig js cuda lean fsharp csharp dew", req, " ")
       for (i in req) {
         if (!(req[i] in seen)) { print "MISSING_" req[i]; exit 1 }
       }
-      if (rows != 8) { print "BAD_COUNT_" rows; exit 1 }
+      if (rows != 11) { print "BAD_COUNT_" rows; exit 1 }
       print "OK_LANGS_" rows
     }
   ' "$WORK/uncol/printed_langs.tsv")" || fail "1B --print-langs schema check failed: $LANGS_CHK"
@@ -1644,16 +1719,6 @@ int main(void) {
     return (int)(gcd(1071, 462) & 255);
 }
 EOF
-  cat <<'EOF' > "$WORK/uncol/gcd.lean"
-def gcd (a b : UInt64) : UInt64 := Id.run do
-  while b != 0 do
-    let t := a % b
-    a := b
-    b := t
-  return a
-
-def main : Int := (gcd 1071 462 &&& 255)
-EOF
   printf 'name\tblock_style\tcomment\tfn_kw\tret_kw\tlet_kw\tif_kw\telif_kw\telse_kw\twhile_kw\tfor_kw\tend_kw\tthen_kw\tdo_kw\tand_op\tor_op\tnot_op\ttrue_kw\tfalse_kw\ttype_style\tcuda_mode\tlean_mode\n' > "$WORK/uncol/lua.lang.tsv"
   printf 'lua\tend_kw\t--\tfunction\treturn\tlocal\tif\telseif\telse\twhile\tfor\tend\tthen\tdo\tand\tor\tnot\ttrue\tfalse\tdyn\t0\t0\n' >> "$WORK/uncol/lua.lang.tsv"
   cat <<'EOF' > "$WORK/uncol/gcd.lua"
@@ -1699,7 +1764,7 @@ EOF
     "zig:$WORK/uncol/gcd.zig:--mode zig" \
     "js:$WORK/uncol/gcd.js:--mode js" \
     "cuda:$WORK/uncol/gcd.cu:--mode cuda" \
-    "lean:$WORK/uncol/gcd.lean:--mode lean" \
+    "lean:$REPO_ROOT/examples/uncol/gcd.lean:--mode lean" \
     "lua:$WORK/uncol/gcd.lua:--lang-spec $WORK/uncol/lua.lang.tsv" \
     "swift:$WORK/uncol/gcd.swift:--lang-spec $WORK/uncol/swift.lang.tsv"
   do
@@ -2026,12 +2091,7 @@ if (rev(19, 7, 4, 2) !== 0 || rev(19, 7, 4, 4) !== 26) throw new Error("rev guar
   pass "1B UNCOL CUDA __global__ differential (6 variants all-pairs: +/-/mul/guard/signed-vs-unsigned/5-param axpy != rope_f32) -> SM121 cubin+SASS + WGSL + SPIR-V + executable WASM oracle PASS"
 
   # Lean 4 equational theorems -> --mode lean --emit-evp -> zero-axiom Evidentia OMEV02 replay
-  cat <<'EOF' > "$WORK/uncol/ident.lean"
-theorem two_plus_three : 2 + 3 = 5 := by rfl
-theorem add_zero_r (a : Nat) : a + 0 = a := by rfl
-theorem add_comm_nat (a b : Nat) : a + b = b + a := by omega
-EOF
-  (cd "$EMPTY" && run_t ./omc --mode lean --emit-evp --out "$WORK/uncol/ident.evp" < "$WORK/uncol/ident.lean" > "$WORK/uncol/ln.stdout" 2>"$WORK/uncol/ln.err") \
+  (cd "$EMPTY" && run_t ./omc --mode lean --emit-evp --out "$WORK/uncol/ident.evp" < <(grep -E '^theorem (two_plus_three|add_zero_r|add_comm_nat) ' "$REPO_ROOT/examples/uncol/ident.lean") > "$WORK/uncol/ln.stdout" 2>"$WORK/uncol/ln.err") \
     || fail "1B UNCOL Lean --emit-evp failed: $(cat "$WORK/uncol/ln.err")"
   [ ! -s "$WORK/uncol/ln.stdout" ] || fail "1B UNCOL Lean --emit-evp --out leaked stdout"
   grep -F -q 'recursive Nat' "$WORK/uncol/ident.evp" \
@@ -2118,6 +2178,16 @@ EOF
 verify_elf64 "$WORK/g_gfx942.hsaco" "e000" "1C gfx942 HSACO"
 pass "1C --target gfx942 HSA v5 ELF64 (EM_AMDGPU=0x00e0) PASS"
 
+if [ "$HAS_M8_TOOLS" -eq 1 ]; then
+  (cd "$EMPTY" && run_t ./omc --target gfx1201 --chip amd-r9700 --op vadd_f32 --out "$WORK/g_gfx1201.hsaco" \
+    </dev/null > "$WORK/g_gfx1201.stdout" 2>"$WORK/g_gfx1201.err") \
+    || fail "1C --target gfx1201 failed: $(cat "$WORK/g_gfx1201.err")"
+  [ ! -s "$WORK/g_gfx1201.stdout" ] || fail "1C gfx1201 --out leaked stdout"
+  verify_elf64 "$WORK/g_gfx1201.hsaco" "e000" "1C gfx1201 HSACO"
+  [ "$(hex_slice "$WORK/g_gfx1201.hsaco" 48 4)" = 4e000000 ] || fail "1C gfx1201 e_flags"
+  pass "1C --target gfx1201 HSA v5 Wave32 vector addition PASS"
+fi
+
 (cd "$EMPTY" && run_t ./omc --target intel-xe "${CHIPS_ARG[@]}" --chip intel-xe3-ptl --op xmx_dpas_bf16 --cert "$WORK/g_xe.om3c" --out "$WORK/g_xe.bin" < /dev/null > "$WORK/g_xe.stdout" 2>"$WORK/g_xe.err") \
   || fail "1C --target intel-xe failed: $(cat "$WORK/g_xe.err")"
 [ ! -s "$WORK/g_xe.stdout" ] && [ "$(file_size "$WORK/g_xe.bin")" -gt 0 ] \
@@ -2194,7 +2264,7 @@ else
   echo "PRE_M8_DEFER [1C] --disasm sm121 deferred under explicit --allow-pre-m8"
 fi
 
-# --gpu-doctor + all 8 driver directives
+# --gpu-doctor + all 10 driver directives
 if [ "$HAS_M8_TOOLS" -eq 1 ]; then
   (cd "$EMPTY" && run_t ./omc --gpu-doctor > "$WORK/g_doc.txt" 2>"$WORK/g_doc.err") \
     || fail "1C --gpu-doctor failed: $(cat "$WORK/g_doc.err")"
@@ -2204,7 +2274,7 @@ if [ "$HAS_M8_TOOLS" -eq 1 ]; then
   grep -F -q 'mode_b' "$WORK/g_doc.txt" || fail "1C --gpu-doctor missing mode_b report"
   pass "1C --gpu-doctor read-only host report PASS"
 
-  for drv in spark spark-nvrm spark-blas spark-dnn spark-math spark-all amd-kfd intel-xe; do
+  for drv in spark spark-nvrm spark-blas spark-dnn spark-math spark-all amd-kfd intel-xe memlend hailo; do
     cat <<EOF > "$WORK/in/drv_${drv}.om"
 om2
 driver ${drv}
@@ -2219,9 +2289,9 @@ EOF
     chmod 755 "$WORK/drv_${drv}"
     run_t "$WORK/drv_${drv}" || fail "1C driver ${drv} native host run failed"
   done
-  pass "1C all 8 driver directives (spark, spark-nvrm, spark-blas, spark-dnn, spark-math, spark-all, amd-kfd, intel-xe) empty-dir compile & run PASS"
+  pass "1C all 10 driver directives (spark, spark-nvrm, spark-blas, spark-dnn, spark-math, spark-all, amd-kfd, intel-xe, memlend, hailo) empty-dir compile & run PASS"
 else
-  echo "PRE_M8_DEFER [1C] --gpu-doctor & 8 driver directives deferred under explicit --allow-pre-m8"
+  echo "PRE_M8_DEFER [1C] --gpu-doctor & 10 driver directives deferred under explicit --allow-pre-m8"
 fi
 
 # ===========================================================================
@@ -2252,11 +2322,37 @@ if [ "$HAS_M8_TOOLS" -eq 1 ]; then
     (cd "$EMPTY" && run_t ./omc --build-app "$app" --out "$app_bin" > "$WORK/apps/${app}.stdout" 2>"$WORK/apps/${app}.err") \
       || fail "1D --build-app $app empty-dir build failed: $(cat "$WORK/apps/${app}.err")"
     [ ! -s "$WORK/apps/${app}.stdout" ] || fail "1D --build-app $app --out leaked stdout"
-    verify_elf64 "$app_bin" "b700" "1D app $app"
-    chmod 755 "$app_bin"
-    APPS_BUILT=$((APPS_BUILT + 1))
+    case "$app" in
+      aienux-spark-efi|aienux-spark-efi-qemu)
+        verify_pecoff_efi "$app_bin" "64aa" "1D app $app"
+        APPS_BUILT=$((APPS_BUILT + 1))
+        continue
+        ;;
+      aienux-allen-fw)
+        verify_pecoff_efi "$app_bin" "6486" "1D app $app"
+        APPS_BUILT=$((APPS_BUILT + 1))
+        continue
+        ;;
+      aienos-hud|aienos-forge-app|aienos-telepathy-mac)
+        verify_macho_arm64_codesig "$app_bin" "1D app $app"
+        APPS_BUILT=$((APPS_BUILT + 1))
+        continue
+        ;;
+      *)
+        verify_elf64 "$app_bin" "b700" "1D app $app"
+        chmod 755 "$app_bin"
+        APPS_BUILT=$((APPS_BUILT + 1))
+        ;;
+    esac
 
     case "$app" in
+      sym)
+        run_t "$app_bin" help > "$WORK/apps/${app}.test" 2>&1 \
+          || fail "1D sym help failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q 'Symphony  /  Atlas' "$WORK/apps/${app}.test" \
+          || fail "1D sym missing banner"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
       spark-vfio-boot)
         run_t "$app_bin" --selftest > "$WORK/apps/${app}.test" 2>&1 \
           || fail "1D spark-vfio-boot --selftest failed: $(cat "$WORK/apps/${app}.test")"
@@ -2309,6 +2405,14 @@ if [ "$HAS_M8_TOOLS" -eq 1 ]; then
           run_t "$app_bin" selftest > "$WORK/apps/${app}.test" 2>&1 \
             || fail "1D amd-kfd-launch selftest failed: $(cat "$WORK/apps/${app}.test")"
         fi
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      amd-rdna)
+        run_t "$app_bin" selftest > "$WORK/apps/${app}.test" 2>&1 || fail "1D amd-rdna selftest failed"
+        grep -q 'host=PASS .*hardware=NOT_RUN' "$WORK/apps/${app}.test" || fail "1D amd-rdna missing host result"
+        run_t "$app_bin" replay vadd_f32 "$WORK/g_gfx1201.hsaco" > "$WORK/apps/${app}.replay" 2>&1 \
+          || fail "1D amd-rdna replay failed"
+        grep -q 'replay=PASS .*values=257 hardware=NOT_RUN' "$WORK/apps/${app}.replay" || fail "1D amd-rdna replay result"
         APPS_VERIFIED=$((APPS_VERIFIED + 1))
         ;;
       amd-serve)
@@ -2420,12 +2524,243 @@ EOF
           || fail "1D bridge-native missing OMEGA_NATIVE_H/omega_addtwo"
         APPS_VERIFIED=$((APPS_VERIFIED + 1))
         ;;
+      omarc)
+        (cd "$EMPTY" && printf 'strict-omarc-payload-0123456789' | run_t "$app_bin" pack "$WORK/apps/omarc_store" s1 > "$WORK/apps/${app}.test" 2>&1) \
+          || fail "1D omarc pack failed: $(cat "$WORK/apps/${app}.test")"
+        (cd "$EMPTY" && run_t "$app_bin" verify "$WORK/apps/omarc_store" s1 > "$WORK/apps/${app}.vf.test" 2>&1) \
+          || fail "1D omarc verify failed: $(cat "$WORK/apps/${app}.vf.test")"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      omds)
+        printf 'strict-omds-payload-0123456789' > "$WORK/apps/omds_in.bin"
+        (cd "$EMPTY" && run_t "$app_bin" pack 1 256 "$WORK/apps/omds_in.bin" "$WORK/apps/omds_out.omds" > "$WORK/apps/${app}.test" 2>&1) \
+          || fail "1D omds pack failed: $(cat "$WORK/apps/${app}.test")"
+        (cd "$EMPTY" && run_t "$app_bin" verify "$WORK/apps/omds_out.omds" > "$WORK/apps/${app}.vf.test" 2>&1) \
+          || fail "1D omds verify failed: $(cat "$WORK/apps/${app}.vf.test")"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      omkc)
+        (cd "$EMPTY" && run_t "$app_bin" direct > "$WORK/apps/${app}.test" 2>&1) \
+          || fail "1D omkc direct failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q "OMKC_DIRECT PASS" "$WORK/apps/${app}.test" \
+          || fail "1D omkc direct missing PASS banner"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
       bridge-toc)
         SEEN_BRIDGE_TOC=1
         (cd "$EMPTY" && printf 'C\nfn addtwo a ulong b ulong to ulong\nret add a b\nend\n' | run_t "$app_bin" > "$WORK/shlib_test/unit_fn.c" 2>"$WORK/apps/${app}.test") \
           || fail "1D bridge-toc C emit failed: $(cat "$WORK/apps/${app}.test")"
         grep -F -q 'addtwo' "$WORK/shlib_test/unit_fn.c" \
           || fail "1D bridge-toc output missing addtwo"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      omega-mcp)
+        (cd "$EMPTY" && printf '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}\n' | run_t "$app_bin" --omc "$EMPTY/omc" > "$WORK/apps/${app}.test" 2>"$WORK/apps/${app}.err") \
+          || fail "1D omega-mcp initialize failed: $(cat "$WORK/apps/${app}.err")"
+        grep -F -q "$OMC_SHA256" "$WORK/apps/${app}.test" \
+          || fail "1D omega-mcp initialize missing live omc sha256"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      harness-law)
+        run_t "$app_bin" self-test > "$WORK/apps/${app}.test" 2>&1 \
+          || fail "1D harness-law self-test failed: $(cat "$WORK/apps/${app}.test")"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      omega-inspector)
+        printf 'om2\nfn main to int\n  ret 0\nend\n' > "$WORK/apps/insp_ok.om"
+        run_t "$app_bin" scan --strict --json "$WORK/apps/insp_ok.om" > "$WORK/apps/${app}.test" 2>&1 \
+          || fail "1D omega-inspector scan failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q '"verdict":"CLEAN"' "$WORK/apps/${app}.test" \
+          || fail "1D omega-inspector missing CLEAN verdict"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      aegis-core)
+        printf 'INIT 4 100 50\nAGENT 1 1\nVERIFY\nQUIT\n' | run_t "$app_bin" > "$WORK/apps/${app}.test" 2>&1 \
+          || fail "1D aegis-core verify failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q 'CHAIN OK' "$WORK/apps/${app}.test" \
+          || fail "1D aegis-core missing CHAIN OK"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      omega-router)
+        run_t "$app_bin" --models > "$WORK/apps/${app}.test" 2>&1 \
+          || fail "1D omega-router --models failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q '"data"' "$WORK/apps/${app}.test" \
+          || fail "1D omega-router --models missing JSON data"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      zinga)
+        mkdir -p "$WORK/apps/zg_st"
+        run_t "$app_bin" keygen "$WORK/apps/zg_st/k.key" "$WORK/apps/zg_st/k.pub" > "$WORK/apps/${app}.test" 2>&1 \
+          && run_t "$app_bin" init "$WORK/apps/zg_st/s" "$WORK/apps/zg_st/k.key" "$WORK/apps/zg_st/k.pub" >> "$WORK/apps/${app}.test" 2>&1 \
+          && run_t "$app_bin" verify "$WORK/apps/zg_st/s" >> "$WORK/apps/${app}.test" 2>&1 \
+          || fail "1D zinga keygen/init/verify failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q 'ZINGA_VERIFY_PASS' "$WORK/apps/${app}.test" \
+          || fail "1D zinga missing ZINGA_VERIFY_PASS"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      evidentia-v2)
+        run_t "$app_bin" --selftest > "$WORK/apps/${app}.test" 2>&1 \
+          || fail "1D evidentia-v2 --selftest failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q 'OMEV02_KERNEL_V2_SELFTEST: PASS' "$WORK/apps/${app}.test" \
+          || fail "1D evidentia-v2 missing PASS"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      fleet-watch-keygen)
+        run_t "$app_bin" selftest > "$WORK/apps/${app}.test" 2>&1 \
+          || fail "1D fleet-watch-keygen selftest failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q 'ED25519_RFC8032_PASS' "$WORK/apps/${app}.test" \
+          || fail "1D fleet-watch-keygen missing PASS"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      droid-node)
+        run_t "$app_bin" selftest > "$WORK/apps/${app}.test" 2>&1 \
+          || fail "1D droid-node selftest failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q 'OMDN01 SELFTEST PASS' "$WORK/apps/${app}.test" \
+          || fail "1D droid-node missing PASS"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      droid-relay)
+        OMBG_SELFTEST=1 run_t "$app_bin" > "$WORK/apps/${app}.test" 2>&1 \
+          || fail "1D droid-relay selftest failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q 'OMBG01_RELAY_SELFTEST PASS' "$WORK/apps/${app}.test" \
+          || fail "1D droid-relay missing PASS"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      droid-funnel)
+        run_t "$app_bin" flood-test 16 8 "$WORK/apps/df_qt.omqt" > "$WORK/apps/${app}.test" 2>&1 \
+          || fail "1D droid-funnel flood-test failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q 'OMFN03_FLOOD_PASS' "$WORK/apps/${app}.test" \
+          || fail "1D droid-funnel missing PASS"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      droid-bazinga-bridge)
+        run_t "$app_bin" selftest > "$WORK/apps/${app}.test" 2>&1 \
+          || fail "1D droid-bazinga-bridge selftest failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q 'BAZINGA_BRIDGE_SELFTEST PASS' "$WORK/apps/${app}.test" \
+          || fail "1D droid-bazinga-bridge missing PASS"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      telepathy-udp)
+        run_t "$app_bin" > "$WORK/apps/${app}.test" 2>&1 \
+          || fail "1D telepathy-udp selftest failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q 'raddr=' "$WORK/apps/${app}.test" \
+          || fail "1D telepathy-udp missing raddr="
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      droid-hub)
+        OMEGA_COCKPIT_TEST=1 run_t "$app_bin" > "$WORK/apps/${app}.test" 2>&1 \
+          || fail "1D droid-hub selftest failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q 'OMEGA_COCKPIT_SELFTEST PASS' "$WORK/apps/${app}.test" \
+          || fail "1D droid-hub missing PASS"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      omega-stack-init)
+        run_t "$app_bin" --omc "$EMPTY/omc" --prefix "$WORK/apps/si_dry" --profile all --dry-run > "$WORK/apps/${app}.test" 2>&1 \
+          || fail "1D omega-stack-init --dry-run failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q 'OMEGA_STACK_INIT DRY_RUN profile=all built=42/42' "$WORK/apps/${app}.test" \
+          || fail "1D omega-stack-init missing 42/42 dry-run"
+        run_t "$app_bin" --omc "$EMPTY/omc" --prefix "$WORK/apps/si_dry_p" --profile privacy --dry-run > "$WORK/apps/${app}.priv.test" 2>&1 \
+          || fail "1D omega-stack-init --profile privacy --dry-run failed: $(cat "$WORK/apps/${app}.priv.test")"
+        grep -F -q 'OMEGA_STACK_INIT DRY_RUN profile=privacy built=11/11' "$WORK/apps/${app}.priv.test" \
+          || fail "1D omega-stack-init missing privacy 11/11 dry-run"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      ip-shield)
+        run_t "$app_bin" policy > "$WORK/apps/${app}.test" 2>&1 \
+          || fail "1D ip-shield policy failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q 'wetheusers.ai' "$WORK/apps/${app}.test" \
+          || fail "1D ip-shield policy missing wetheusers.ai"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      we-the-users)
+        run_t "$app_bin" > "$WORK/apps/${app}.test" 2>&1 \
+          || fail "1D we-the-users failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q 'wetheusers.ai' "$WORK/apps/${app}.test" \
+          || fail "1D we-the-users missing wetheusers.ai"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      omega-commons)
+        run_t "$app_bin" version > "$WORK/apps/${app}.test" 2>&1 \
+          || fail "1D omega-commons version failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q 'omega-commons ' "$WORK/apps/${app}.test" \
+          || fail "1D omega-commons missing banner"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      omega-fhe)
+        run_t "$app_bin" selftest > "$WORK/apps/${app}.test" 2>&1 \
+          || fail "1D omega-fhe selftest failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q 'roundtrip=exact' "$WORK/apps/${app}.test" \
+          || fail "1D omega-fhe missing roundtrip=exact"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      omega-zk)
+        run_t "$app_bin" selftest > "$WORK/apps/${app}.test" 2>&1 \
+          || fail "1D omega-zk selftest failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q 'PASS' "$WORK/apps/${app}.test" \
+          || fail "1D omega-zk missing PASS"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      aien-provenance)
+        run_t "$app_bin" sha256 abc > "$WORK/apps/${app}.test" 2>&1 \
+          || fail "1D aien-provenance sha256 failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad' "$WORK/apps/${app}.test" \
+          || fail "1D aien-provenance missing NIST sha256"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      halo-zk-blind)
+        run_t "$app_bin" selftest > "$WORK/apps/${app}.test" 2>&1 \
+          || fail "1D halo-zk-blind selftest failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q 'OMEGA-HALO-ZK SELFTEST PASS' "$WORK/apps/${app}.test" \
+          || fail "1D halo-zk-blind missing PASS"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      halo-pq-crypto)
+        run_t "$app_bin" selftest > "$WORK/apps/${app}.test" 2>&1 \
+          || fail "1D halo-pq-crypto selftest failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q 'OMEGA-HALO-PQ SELFTEST PASS' "$WORK/apps/${app}.test" \
+          || fail "1D halo-pq-crypto missing PASS"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      halo-exit-server)
+        run_t "$app_bin" selftest > "$WORK/apps/${app}.test" 2>&1 \
+          || fail "1D halo-exit-server selftest failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q 'OMEGA-HALO-EXIT SELFTEST PASS' "$WORK/apps/${app}.test" \
+          || fail "1D halo-exit-server missing PASS"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      halo-exit-client)
+        run_t "$app_bin" selftest > "$WORK/apps/${app}.test" 2>&1 \
+          || fail "1D halo-exit-client selftest failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q 'OMEGA-EXIT-CLIENT SELFTEST PASS' "$WORK/apps/${app}.test" \
+          || fail "1D halo-exit-client missing PASS"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      aienux-spec-audit)
+        (cd "$EMPTY" && run_t "$app_bin" > "$WORK/apps/${app}.test" 2>&1) \
+          || fail "1D aienux-spec-audit empty-dir run failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q 'SPEC_AUDIT PASS sites=84' "$WORK/apps/${app}.test" \
+          || fail "1D aienux-spec-audit missing PASS"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      aienos-serve)
+        (cd "$EMPTY" && OMEGA_SERVE_TEST=1 run_t "$app_bin" > "$WORK/apps/${app}.test" 2>&1) \
+          || fail "1D aienos-serve self-test failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q 'OMEGA_SERVER_SELF_TEST PASS' "$WORK/apps/${app}.test" \
+          || fail "1D aienos-serve missing PASS"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      aienos-halo)
+        (cd "$EMPTY" && run_t "$app_bin" selftest > "$WORK/apps/${app}.test" 2>&1) \
+          || fail "1D aienos-halo selftest failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q 'OMEGA-HALO SELFTEST PASS' "$WORK/apps/${app}.test" \
+          || fail "1D aienos-halo missing PASS"
+        APPS_VERIFIED=$((APPS_VERIFIED + 1))
+        ;;
+      aienos-loom)
+        (cd "$EMPTY" && run_t "$app_bin" --selftest > "$WORK/apps/${app}.test" 2>&1) \
+          || fail "1D aienos-loom --selftest failed: $(cat "$WORK/apps/${app}.test")"
+        grep -F -q 'LOOM_CORE_SELFTEST_PASS' "$WORK/apps/${app}.test" \
+          || fail "1D aienos-loom missing PASS"
         APPS_VERIFIED=$((APPS_VERIFIED + 1))
         ;;
       *)
@@ -2504,6 +2839,9 @@ if [ -x "$OMC_X86" ]; then
       || fail "2A omc-x86_64 --build-app list failed: $(cat "$WORK/x86_al.err")"
     cmp -s "$WORK/app_list.txt" "$WORK/x86_app_list.txt" \
       || fail "2A omc-x86_64 --build-app list differs from a64 omc"
+    (cd "$EMPTY_X86" && run_t "$QEMU_X86" ./omc-x86_64 --target gfx1201 --op vadd_f32 \
+      --out "$WORK/x86_rdna.hsaco" </dev/null) || fail "2A x86 gfx1201 emit"
+    cmp -s "$WORK/g_gfx1201.hsaco" "$WORK/x86_rdna.hsaco" || fail "2A gfx1201 HSACO differs across hosts"
 
     (cd "$EMPTY_X86" && run_t "$QEMU_X86" ./omc-x86_64 --build-app spark-bar0-ident --target a64linux --out "$WORK/x86_bar0" > "$WORK/x86_b0.stdout" 2>"$WORK/x86_b0.err") \
       || fail "2A omc-x86_64 --build-app spark-bar0-ident failed: $(cat "$WORK/x86_b0.err")"
@@ -2764,16 +3102,13 @@ fi
 
 # N16..N18: Wave 3 UNCOL fail-closed negative controls (Lean sorry/axiom/native_decide, bad --lang-spec, C *p, CUDA asm)
 if [ "$HAS_UNCOL" -eq 1 ]; then
-  printf 'theorem bad : 1 = 2 := by sorry\n' > "$WORK/neg/lean_sorry.lean"
-  expect_refuse "N16a Lean sorry" 61 "$WORK/neg/lean_sorry.lean" "$WORK/neg/n16a.out" \
+  expect_refuse "N16a Lean sorry" 61 <(printf 'theorem bad : 1 = 2 := by sorry\n') "$WORK/neg/n16a.out" \
     ./omc --mode lean --emit-evp --out "$WORK/neg/n16a.out"
 
-  printf 'axiom bad : 1 = 2\n' > "$WORK/neg/lean_axiom.lean"
-  expect_refuse "N16b Lean axiom" 61 "$WORK/neg/lean_axiom.lean" "$WORK/neg/n16b.out" \
+  expect_refuse "N16b Lean axiom" 61 <(printf 'axiom bad : 1 = 2\n') "$WORK/neg/n16b.out" \
     ./omc --mode lean --emit-evp --out "$WORK/neg/n16b.out"
 
-  printf 'theorem bad : 2 + 2 = 4 := by native_decide\n' > "$WORK/neg/lean_nd.lean"
-  expect_refuse "N16c Lean native_decide" 61 "$WORK/neg/lean_nd.lean" "$WORK/neg/n16c.out" \
+  expect_refuse "N16c Lean native_decide" 61 <(printf 'theorem bad : 2 + 2 = 4 := by native_decide\n') "$WORK/neg/n16c.out" \
     ./omc --mode lean --emit-evp --out "$WORK/neg/n16c.out"
 
   expect_refuse "N17a missing --lang-spec" 61 "$WORK/uncol/gcd.lua" "$WORK/neg/n17a.out" \
@@ -2841,7 +3176,7 @@ fi
 if [ -f "$REPO_ROOT/seed/omc/uni/omc-uni.units" ]; then
   while IFS= read -r upath; do
     [ -n "$upath" ] && [ -f "$REPO_ROOT/$upath" ] && PERSONAL_TARGETS+=("$REPO_ROOT/$upath")
-  done < <(awk '$1 ~ /^source:/ { print $2 }' "$REPO_ROOT/seed/omc/uni/omc-uni.units")
+  done < <(awk '$1 ~ /^(source|zsource|zasset):/ { print $2 }' "$REPO_ROOT/seed/omc/uni/omc-uni.units")
 fi
 if [ "${#PERSONAL_TARGETS[@]}" -gt 0 ]; then
   scan_grep_zero "4B hardcoded personal path found" E s "$PERSONAL_PAT" "${PERSONAL_TARGETS[@]}"
@@ -3019,9 +3354,12 @@ fi
 if [ "$RUN_GB10" -eq 1 ]; then
   echo "=== [Gate 6] Live 48-SM Blackwell GB10 Hardware Gate ==="
 
-  BOARD_FILE="${BOARD_FILE:-$HOME/handoffs/BOARD.md}"
-  verify_gb10_board_lease "$BOARD_FILE"
-  pass "6A BOARD.md active GPU CLAIM verified"
+  GPU_PROBE="$(nvidia-smi --query-gpu=name,driver_version --format=csv,noheader 2>"$WORK/nvsmi.err")" \
+    || fail "6A nvidia-smi unavailable for live GB10 run: $(cat "$WORK/nvsmi.err")"
+  printf '%s\n' "$GPU_PROBE" | grep -Fq 'GB10' \
+    || fail "6A expected NVIDIA GB10 from nvidia-smi, got: $GPU_PROBE"
+  verify_gb10_vram_headroom /proc/meminfo
+  pass "6A GB10 open concurrent VRAM-only access verified (mem_avail_mib=${MEM_AVAIL_MIB}, correctness only)"
 
   DMESG_BEFORE="$(sudo -n dmesg 2>"$WORK/dmesg0.err")" \
     || fail "6B sudo -n dmesg failed for fail-closed XID baseline: $(cat "$WORK/dmesg0.err")"

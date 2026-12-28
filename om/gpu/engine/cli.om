@@ -9,11 +9,24 @@ note   omega-engine serve   <model-dir> [--port PORT] [--self-test]
 global ecPort ulong 1
 global ecSelfTest ulong 1
 global ecUseLong ulong 1
+global ecPromptArgIdx ulong 1
+global ecTokImStart ulong 1
+global ecTokImEnd ulong 1
+global ecTokEot ulong 1
+global ecTokSpecMin ulong 1
+global ecTokSys ulong 1
+global ecTokUser ulong 1
+global ecTokAsst ulong 1
+global ecTokNl ulong 1
+global ecUseThink ulong 1
 global ecStreamFd int 1
+global ecStreamClosed ulong 1
 global ecMsgOutCnt ulong 1
 global ecMode ulong 1
 global ecGenN ulong 1
-global ecReqBuf uchar 262144
+global ecReqBuf uchar 524288
+global ecToolsStart ulong 1
+global ecToolsEnd ulong 1
 global ecRespBuf uchar 262144
 global ecRespLen ulong 1
 global ecGenText uchar 131072
@@ -120,7 +133,21 @@ text ecPatText "\"text\""
 text ecPatStream "\"stream\""
 text ecPatTrue "true"
 text ecRoleSys "system"
+text ecRoleUser "user"
 text ecRoleAsst "assistant"
+text ecRoleTool "tool"
+text ecStrNl "\n"
+text ecPatTools "\"tools\""
+text ecPatToolCalls "\"tool_calls\""
+text ecPatName "\"name\""
+text ecPatArgs "\"arguments\""
+text ecToolsPre "\n\nYou have access to tools. To call a tool, output ONLY a JSON array wrapped inside <tool_call>...</tool_call> tags:\n<tool_call>[{\"name\": \"tool_name\", \"arguments\": {\"arg\": \"val\"}}]</tool_call>\nDo NOT wrap tool calls in markdown code fences. Available tools:\n<tools>"
+text ecToolsPost "</tools>"
+text ecTrOpen "<tool_response>\n"
+text ecTrClose "\n</tool_response>"
+text ecTcPre "<tool_call>[\n{\"name\": \""
+text ecTcMid "\", \"arguments\": "
+text ecTcPost "}\n]</tool_call>\n"
 text ecHdr404 "HTTP/1.1 404 Not Found\nContent-Length: 2\nConnection: close\n\n{}"
 text ecHealthA "{\"status\":\"ok\",\"engine\":\"omega-universal\",\"model_type\":\""
 text ecHealthB "\",\"hidden_size\":"
@@ -149,6 +176,40 @@ text ecSelfPass "PASS: omega-engine live GB10 self-test\n"
 text ecPatContent "\"content\""
 text ecPatMaxTok "\"max_tokens\""
 text ecSufTok "/tokenizer.json"
+
+text ecCloseTcTag "</tool_call>"
+text ecKtHead "KTEST kid="
+text ecKtVal " val="
+text ecKtOk " PASS\n"
+text ecKtFail " FAIL\n"
+text ecKtMismatch " MISMATCH row="
+text ecKtTolFail " TOL_FAIL row="
+text ecKtAcc "  KTEST_ACC row0: bf16_x100="
+text ecKtAccW " w4_x100="
+text ecKtAccN " nvfp4_x100="
+text ecKtAccF " fp8_w4_x100="
+text ecKtAccFN " fp8_nvfp4_x100="
+text ecNegSign "-"
+text ecKtMoeGu "  KTEST_MOE_GU row0: w4_x100="
+text ecKtMoeDn "  KTEST_MOE_DN row0: w4_x100="
+text ecKtDump "  NVFP4_DUMP s0="
+text ecKtDumpW0 " w0="
+text ecKtDumpW1 " w1="
+note True Concurrent B=8 Multi-Stream HTTP Batcher for Qwen 3.8 Flash Next
+global ecB8Fd int 8
+global ecB8State ulong 8
+global ecB8Ptoks uint 16384
+global ecB8Plen ulong 8
+global ecB8Pidx ulong 8
+global ecB8Pos ulong 8
+global ecB8Gen ulong 8
+global ecB8Max ulong 8
+global ecB8T0 ulong 8
+global ecB8T1 ulong 8
+global ecB8Txt uchar 131072
+global ecB8TxtLen ulong 8
+global ecB8Stream ulong 8
+global ecB8HdrSent ulong 8
 
 fn ecPrintInspect to void
 engPrint ecKModelType
@@ -617,7 +678,10 @@ end
 end
 put ecRespLen 0 p
 ecAppStr ecSseC
-ws = write sfd ecRespBuf 0 get ecRespLen 0
+ws = send sfd ecRespBuf 0 get ecRespLen 0 16384
+if lt ws 0
+put ecStreamClosed 0 1
+end
 end
 
 fn ecAppendTokText tid ulong to void
@@ -626,7 +690,7 @@ if lt gidn 4096
 put ecGenIds gidn uint tid
 put ecGenIdsLen 0 add gidn 1
 end
-if ge tid 248044
+if ge tid get ecTokSpecMin 0
 ret
 end
 off = ulong get q36TokOff tid
@@ -646,10 +710,14 @@ end
 end
 
 fn ecIsStop tok ulong to bool
-if eq tok 248046
+if eq tok get ecTokImEnd 0
 ret true
 end
-if eq tok 248044
+if eq tok get ecTokEot 0
+ret true
+end
+eos = get engSpec MS_EOS_ID
+if and gt eos 0 eq tok eos
 ret true
 end
 ret ge tok get engSpec MS_VOCAB
@@ -791,6 +859,34 @@ put ecTimings 1 div sub t1 t0 1000000
 ret genCnt
 end
 
+fn ecGenEndsCloseTc to bool
+gl = get ecGenTextLen 0
+tl = len ecCloseTcTag
+if lt gl tl
+ret false
+end
+start = ulong 0
+if gt gl 24
+start = sub gl 24
+end
+lim = add sub gl tl 1
+p = start
+while lt p lim bound 32
+ok = true
+for i ulong tl bound 32
+if ne get ecGenText add p i get ecCloseTcTag i
+ok = false
+break
+end
+end
+if ok
+ret true
+end
+p = add p 1
+end
+ret false
+end
+
 fn ecRunChat ntok ulong maxToks ulong to ulong
 put ecGenTextLen 0 0
 put ecGenIdsLen 0 0
@@ -851,6 +947,9 @@ break
 end
 ecAppendTokText tok
 genCnt = add genCnt 1
+if or ecGenEndsCloseTc ne get ecStreamClosed 0 0
+break
+end
 end
 t1 = ulong monons
 put ecTimings 1 div sub t1 t0 1000000
@@ -859,8 +958,51 @@ end
 ret genCnt
 end
 
+fn ecLookupTok1 s view uchar * fallback ulong to ulong
+sl = len s
+for i ulong sl bound 32
+put q36TokInBuf i get s i
+end
+res = new ulong 2 0
+q36TokBestGlobal 0 sl res
+if eq get res 1 sl
+ret get res 0
+end
+ret fallback
+end
+
+fn ecInitChatTokens to void
+V = get engSpec MS_VOCAB
+if and gt V 0 lt V 200000
+put ecTokEot 0 151643
+put ecTokImStart 0 151644
+put ecTokImEnd 0 151645
+put ecTokSpecMin 0 151643
+put ecUseThink 0 0
+else
+put ecTokEot 0 248044
+put ecTokImStart 0 248045
+put ecTokImEnd 0 248046
+put ecTokSpecMin 0 248044
+put ecUseThink 0 1
+end
+put ecTokSys 0 ecLookupTok1 ecRoleSys 8678
+put ecTokUser 0 ecLookupTok1 ecRoleUser 846
+put ecTokAsst 0 ecLookupTok1 ecRoleAsst 74455
+put ecTokNl 0 ecLookupTok1 ecStrNl 198
+end
+
 fn ecLoadTok to bool
 if eq get ggIsGguf 0 1
+put ecTokEot 0 248044
+put ecTokImStart 0 248045
+put ecTokImEnd 0 248046
+put ecTokSpecMin 0 248044
+put ecTokSys 0 8678
+put ecTokUser 0 846
+put ecTokAsst 0 74455
+put ecTokNl 0 198
+put ecUseThink 0 1
 ret true
 end
 tlen = engJoinPath ecSufTok
@@ -868,7 +1010,11 @@ pLocal = new uchar 512 0
 for i ulong tlen bound 512
 put pLocal i get engPathTmp i
 end
-ret q36TokLoad pLocal tlen
+if not q36TokLoad pLocal tlen
+ret false
+end
+ecInitChatTokens
+ret true
 end
 
 fn ecSendJson fd int to void
@@ -1054,7 +1200,7 @@ end
 fn ecReadJsonStrLen p0 ulong rlen ulong dstOff ulong to ulong
 p = p0
 olen = dstOff
-while and lt p rlen lt olen 262000 bound 262144
+while and lt p rlen lt olen 520000 bound 524288
 c = get ecReqBuf p
 if eq c 34
 put ecMsgOutCnt 0 olen
@@ -1087,12 +1233,266 @@ put ecMsgOutCnt 0 olen
 ret p
 end
 
+fn ecAppTokStr dstOff ulong s view uchar * to ulong
+olen = dstOff
+sl = len s
+for i ulong sl bound 512
+if lt olen 520000
+put q36TokInBuf olen get s i
+olen = add olen 1
+end
+end
+ret olen
+end
+
+fn ecSkipJsonVal p0 ulong rlen ulong to ulong
+p = ecSkipWsNl p0 rlen
+if ge p rlen
+ret p
+end
+c0 = get ecReqBuf p
+if eq c0 34
+p = add p 1
+while lt p rlen bound 524288
+c = get ecReqBuf p
+if eq c 34
+ret add p 1
+end
+if eq c 92
+p = add p 2
+else
+p = add p 1
+end
+end
+ret rlen
+end
+if or eq c0 123 eq c0 91
+depth = ulong 0
+inStr = false
+while lt p rlen bound 524288
+c = get ecReqBuf p
+if inStr
+if eq c 92
+p = add p 2
+continue
+end
+if eq c 34
+inStr = false
+end
+else
+if eq c 34
+inStr = true
+else
+if or eq c 123 eq c 91
+depth = add depth 1
+else
+if or eq c 125 eq c 93
+if gt depth 0
+depth = sub depth 1
+end
+if eq depth 0
+ret add p 1
+end
+end
+end
+end
+end
+p = add p 1
+end
+ret rlen
+end
+while lt p rlen bound 64
+c = get ecReqBuf p
+if or eq c 44 or eq c 125 or eq c 93 ecIsWs c
+break
+end
+p = add p 1
+end
+ret p
+end
+
+fn ecFindToolsSpan rlen ulong to void
+put ecToolsStart 0 0
+put ecToolsEnd 0 0
+pos = ulong 0
+while lt add pos 8 rlen bound 524288
+if ecMatchReq pos rlen ecPatTools
+j = add pos 7
+while and lt j rlen ne get ecReqBuf j 58 bound 32
+j = add j 1
+end
+j = ecSkipWsNl add j 1 rlen
+if and lt j rlen eq get ecReqBuf j 91
+e = ecSkipJsonVal j rlen
+if gt e add j 2
+put ecToolsStart 0 j
+put ecToolsEnd 0 e
+ret
+end
+end
+end
+pos = add pos 1
+end
+end
+
+fn ecAppToolsBlock dstOff ulong to ulong
+ts = get ecToolsStart 0
+te = get ecToolsEnd 0
+if le te ts
+ret dstOff
+end
+olen = ecAppTokStr dstOff ecToolsPre
+tlen = sub te ts
+if gt tlen 48000
+tlen = ulong 48000
+end
+for i ulong tlen bound 48000
+if lt olen 520000
+put q36TokInBuf olen get ecReqBuf add ts i
+olen = add olen 1
+end
+end
+ret ecAppTokStr olen ecToolsPost
+end
+
+fn ecReconstructToolCalls arrStart ulong arrEnd ulong to ulong
+olen = ulong 0
+p = arrStart
+while lt add p 8 arrEnd bound 131072
+if ecMatchReq p arrEnd ecPatName
+j = add p 6
+while and lt j arrEnd ne get ecReqBuf j 58 bound 32
+j = add j 1
+end
+j = ecSkipWsNl add j 1 arrEnd
+if and lt j arrEnd eq get ecReqBuf j 34
+olen = ecAppTokStr olen ecTcPre
+p = ecReadJsonStrLen add j 1 arrEnd olen
+olen = get ecMsgOutCnt 0
+olen = ecAppTokStr olen ecTcMid
+ap = p
+foundA = false
+while lt add ap 12 arrEnd bound 65536
+if ecMatchReq ap arrEnd ecPatArgs
+k = add ap 11
+while and lt k arrEnd ne get ecReqBuf k 58 bound 32
+k = add k 1
+end
+k = ecSkipWsNl add k 1 arrEnd
+if and lt k arrEnd eq get ecReqBuf k 34
+ap = ecReadJsonStrLen add k 1 arrEnd olen
+olen = get ecMsgOutCnt 0
+foundA = true
+break
+end
+if and lt k arrEnd eq get ecReqBuf k 123
+ae = ecSkipJsonVal k arrEnd
+for qi ulong sub ae k bound 65536
+if lt olen 520000
+put q36TokInBuf olen get ecReqBuf add k qi
+olen = add olen 1
+end
+end
+ap = ae
+foundA = true
+break
+end
+end
+ap = add ap 1
+end
+if not foundA
+if lt olen 519998
+put q36TokInBuf olen 123
+put q36TokInBuf add olen 1 125
+olen = add olen 2
+end
+else
+p = ap
+end
+olen = ecAppTokStr olen ecTcPost
+else
+p = add p 6
+end
+else
+p = add p 1
+end
+end
+ret olen
+end
+
+fn ecIsWordCh c uchar to bool
+if and ge c 97 le c 122
+ret true
+end
+if and ge c 65 le c 90
+ret true
+end
+if and ge c 48 le c 57
+ret true
+end
+ret eq c 95
+end
+
+fn ecSegEnd pos ulong tlen ulong to ulong
+if ge pos tlen
+ret tlen
+end
+c0 = get q36TokInBuf pos
+if and eq c0 92 lt add pos 1 tlen
+c1 = get q36TokInBuf add pos 1
+if or eq c1 110 or eq c1 116 or eq c1 114 or eq c1 34 eq c1 92
+ret add pos 2
+end
+end
+if or eq c0 10 eq c0 13
+p = add pos 1
+while and lt p tlen or eq get q36TokInBuf p 10 eq get q36TokInBuf p 13 bound 64
+p = add p 1
+end
+ret p
+end
+if ecIsWordCh c0
+p = add pos 1
+while and lt p tlen ecIsWordCh get q36TokInBuf p bound 256
+p = add p 1
+end
+ret p
+end
+if eq c0 32
+p = add pos 1
+if and lt p tlen ecIsWordCh get q36TokInBuf p
+while and lt p tlen ecIsWordCh get q36TokInBuf p bound 256
+p = add p 1
+end
+ret p
+end
+while and lt p tlen eq get q36TokInBuf p 32 bound 64
+p = add p 1
+end
+if and gt p add pos 1 and lt p tlen ecIsWordCh get q36TokInBuf p
+ret sub p 1
+end
+ret p
+end
+p = add pos 1
+while lt p tlen bound 64
+c = get q36TokInBuf p
+if or ecIsWordCh c or eq c 32 or eq c 10 or eq c 13 eq c 9
+break
+end
+p = add p 1
+end
+ret p
+end
+
 fn ecTokAppendBuf tlen ulong cnt0 ulong to ulong
 res = new ulong 2 0
 cnt = cnt0
 pos = ulong 0
 while and lt pos tlen lt cnt 131050 bound 524288
-maxTry = sub tlen pos
+segE = ecSegEnd pos tlen
+while and lt pos segE lt cnt 131050 bound 512
+maxTry = sub segE pos
 if gt maxTry 24
 maxTry = ulong 24
 end
@@ -1105,30 +1505,56 @@ put q36TokOutIds cnt uint get res 0
 cnt = add cnt 1
 pos = add pos bestLen
 end
+end
 ret cnt
 end
 
 fn ecEmitTurn roleId ulong clen ulong cnt0 ulong to ulong
 cnt = cnt0
-put q36TokOutIds cnt 248045
+put q36TokOutIds cnt uint get ecTokImStart 0
 cnt = add cnt 1
 if eq roleId 0
-put q36TokOutIds cnt 8678
+put q36TokOutIds cnt uint get ecTokSys 0
 else
 if eq roleId 2
-put q36TokOutIds cnt 74455
+put q36TokOutIds cnt uint get ecTokAsst 0
 else
-put q36TokOutIds cnt 846
+put q36TokOutIds cnt uint get ecTokUser 0
 end
 end
 cnt = add cnt 1
-put q36TokOutIds cnt 198
+put q36TokOutIds cnt uint get ecTokNl 0
 cnt = add cnt 1
 cnt = ecTokAppendBuf clen cnt
-put q36TokOutIds cnt 248046
+put q36TokOutIds cnt uint get ecTokImEnd 0
 cnt = add cnt 1
-put q36TokOutIds cnt 198
+put q36TokOutIds cnt uint get ecTokNl 0
 cnt = add cnt 1
+ret cnt
+end
+
+fn ecEncodeChatSingle clen ulong to ulong
+cnt = ecEmitTurn 1 clen 0
+put q36TokOutIds cnt uint get ecTokImStart 0
+cnt = add cnt 1
+put q36TokOutIds cnt uint get ecTokAsst 0
+cnt = add cnt 1
+put q36TokOutIds cnt uint get ecTokNl 0
+cnt = add cnt 1
+if eq get ecUseThink 0 1
+put q36TokOutIds cnt 248068
+cnt = add cnt 1
+if ne get engSpec MS_ARCH 3
+put q36TokOutIds cnt 271
+cnt = add cnt 1
+end
+put q36TokOutIds cnt 248069
+cnt = add cnt 1
+if ne get engSpec MS_ARCH 3
+put q36TokOutIds cnt 271
+cnt = add cnt 1
+end
+end
 ret cnt
 end
 
@@ -1170,34 +1596,95 @@ end
 if ecMatchReq j rlen ecRoleAsst
 ret 2
 end
+if ecMatchReq j rlen ecRoleTool
+ret 3
+end
 end
 ret 1
 end
 
+fn ecReadToolResult j ulong scanEnd ulong to ulong
+o0 = ecAppTokStr 0 ecTrOpen
+pos = ecReadJsonStrLen add j 1 scanEnd o0
+ret pos
+end
 fn ecEncodeMessagesHttp rlen ulong to ulong
+ecFindToolsSpan rlen
+hasTools = gt get ecToolsEnd 0 get ecToolsStart 0
+injectedTools = false
+scanEnd = rlen
+if and hasTools gt get ecToolsStart 0 10
+scanEnd = sub get ecToolsStart 0 8
+end
 cnt = ulong 0
 pos = ulong 0
 curRole = ulong 1
 turns = ulong 0
-while lt add pos 8 rlen bound 262144
-if ecMatchReq pos rlen ecPatRole
-curRole = ecReadRoleAt add pos 6 rlen
+while lt add pos 8 scanEnd bound 524288
+if ecMatchReq pos scanEnd ecPatRole
+curRole = ecReadRoleAt add pos 6 scanEnd
 pos = add pos 6
 else
-if ecMatchReq pos rlen ecPatContent
-j = add pos 9
-while and lt j rlen ne get ecReqBuf j 58 bound 32
+if ecMatchReq pos scanEnd ecPatToolCalls
+j = add pos 12
+while and lt j scanEnd ne get ecReqBuf j 58 bound 32
 j = add j 1
 end
-j = ecSkipWsNl add j 1 rlen
-if and lt j rlen eq get ecReqBuf j 34
-pos = ecReadJsonStrLen add j 1 rlen 0
-cnt = ecEmitTurn curRole get ecMsgOutCnt 0 cnt
+j = ecSkipWsNl add j 1 scanEnd
+if and lt j scanEnd eq get ecReqBuf j 91
+ae = ecSkipJsonVal j scanEnd
+tclen = ecReconstructToolCalls j ae
+if gt tclen 0
+cnt = ecEmitTurn 2 tclen cnt
+turns = add turns 1
+end
+pos = ae
+else
+pos = add pos 12
+end
+else
+if ecMatchReq pos scanEnd ecPatContent
+j = add pos 9
+while and lt j scanEnd ne get ecReqBuf j 58 bound 32
+j = add j 1
+end
+j = ecSkipWsNl add j 1 scanEnd
+if and lt j scanEnd eq get ecReqBuf j 34
+if eq curRole 3
+pos = ecReadToolResult j scanEnd
+cnt = ecEmitTurn 1 ecAppTokStr get ecMsgOutCnt 0 ecTrClose cnt
 turns = add turns 1
 else
-if and lt j rlen eq get ecReqBuf j 91
-pos = ecReadPartsArray add j 1 rlen
-cnt = ecEmitTurn curRole get ecMsgOutCnt 0 cnt
+pos = ecReadJsonStrLen add j 1 scanEnd 0
+mlen = get ecMsgOutCnt 0
+if eq curRole 0
+if and hasTools not injectedTools
+mlen = ecAppToolsBlock mlen
+injectedTools = true
+end
+cnt = ecEmitTurn 0 mlen cnt
+else
+if and hasTools not injectedTools
+cnt = ecEmitTurn 0 ecAppToolsBlock 0 cnt
+injectedTools = true
+pos = ecReadJsonStrLen add j 1 scanEnd 0
+mlen = get ecMsgOutCnt 0
+end
+cnt = ecEmitTurn curRole mlen cnt
+end
+turns = add turns 1
+end
+else
+if and lt j scanEnd eq get ecReqBuf j 91
+pos = ecReadPartsArray add j 1 scanEnd
+mlen = get ecMsgOutCnt 0
+if eq curRole 0
+if and hasTools not injectedTools
+mlen = ecAppToolsBlock mlen
+injectedTools = true
+end
+end
+cnt = ecEmitTurn curRole mlen cnt
 turns = add turns 1
 else
 pos = add pos 9
@@ -1208,15 +1695,17 @@ pos = add pos 1
 end
 end
 end
+end
 if eq turns 0
 ret 0
 end
-put q36TokOutIds cnt 248045
+put q36TokOutIds cnt uint get ecTokImStart 0
 cnt = add cnt 1
-put q36TokOutIds cnt 74455
+put q36TokOutIds cnt uint get ecTokAsst 0
 cnt = add cnt 1
-put q36TokOutIds cnt 198
+put q36TokOutIds cnt uint get ecTokNl 0
 cnt = add cnt 1
+if eq get ecUseThink 0 1
 put q36TokOutIds cnt 248068
 cnt = add cnt 1
 if ne get engSpec MS_ARCH 3
@@ -1229,12 +1718,13 @@ if ne get engSpec MS_ARCH 3
 put q36TokOutIds cnt 271
 cnt = add cnt 1
 end
+end
 ret cnt
 end
 
 fn ecExtractStream rlen ulong to bool
 pos = ulong 0
-while lt add pos 12 rlen bound 262144
+while lt add pos 12 rlen bound 524288
 if ecMatchReq pos rlen ecPatStream
 j = add pos 8
 while and lt j rlen ne get ecReqBuf j 58 bound 32
@@ -1250,18 +1740,81 @@ end
 ret false
 end
 
+fn ecFindHdrEnd tot ulong to ulong
+if lt tot 4
+ret 0
+end
+for i ulong sub tot 3 bound 8192
+if and eq get ecReqBuf i 13 and eq get ecReqBuf add i 1 10 and eq get ecReqBuf add i 2 13 eq get ecReqBuf add i 3 10
+ret add i 4
+end
+if and eq get ecReqBuf i 10 eq get ecReqBuf add i 1 10
+ret add i 2
+end
+end
+ret 0
+end
+
+fn ecFindContentLen hdrEnd ulong to ulong
+pos = ulong 0
+while lt add pos 16 hdrEnd bound 8192
+c0 = get ecReqBuf pos
+if or eq c0 99 eq c0 67
+c8 = get ecReqBuf add pos 8
+if and eq get ecReqBuf add pos 7 45 or eq c8 108 eq c8 76
+c14 = get ecReqBuf add pos 14
+if eq c14 58
+j = add pos 15
+while and lt j hdrEnd eq get ecReqBuf j 32 bound 16
+j = add j 1
+end
+v = ulong 0
+while lt j hdrEnd bound 12
+c = get ecReqBuf j
+if or lt c 48 gt c 57
+break
+end
+v = add mul v 10 ulong sub c 48
+j = add j 1
+end
+ret v
+end
+end
+end
+pos = add pos 1
+end
+ret 0
+end
+
 fn ecHandleHttp fd int to void
 tot = ulong 0
-for it ulong 16
-got = read fd ecReqBuf tot sub 262144 tot
+hdrEnd = ulong 0
+needTot = ulong 0
+for it ulong 256
+if ge tot 524280
+break
+end
+got = read fd ecReqBuf tot sub 524280 tot
 if le got 0
 break
 end
 tot = add tot ulong got
-if ge tot 16
+if eq hdrEnd 0
+hdrEnd = ecFindHdrEnd tot
+if gt hdrEnd 0
 if or and eq get ecReqBuf 0 71 eq get ecReqBuf 1 69 eq get ecReqBuf 0 79
 break
 end
+cl = ecFindContentLen hdrEnd
+if gt cl 0
+needTot = add hdrEnd cl
+end
+end
+end
+if and gt needTot 0 ge tot needTot
+break
+end
+if and eq needTot 0 gt hdrEnd 0
 if ecHasJsonEnd tot
 break
 end
@@ -1300,11 +1853,12 @@ if eq get ecReqBuf 0 80
 ntok = ecEncodeMessagesHttp tot
 if eq ntok 0
 clen = ecExtractContent tot
-ntok = q36TokEncodeChatGlobal clen
+ntok = ecEncodeChatSingle clen
 end
 maxToks = ecExtractMaxToks tot
 if ecExtractStream tot
-wh = write fd ecHdrSse 0 len ecHdrSse
+put ecStreamClosed 0 0
+wh = send fd ecHdrSse 0 len ecHdrSse 16384
 put ecStreamFd 0 fd
 genCnt = ecRunChat ntok maxToks
 put ecStreamFd 0 0
@@ -1312,7 +1866,7 @@ put ecRespLen 0 0
 ecAppStr ecSseEndA
 ecAppModelType
 ecAppStr ecSseEndB
-we = write fd ecRespBuf 0 get ecRespLen 0
+we = send fd ecRespBuf 0 get ecRespLen 0 16384
 ret
 end
 put ecStreamFd 0 0
@@ -1390,6 +1944,16 @@ end
 
 fn ecRunSelfOrCli to int
 pl = len ecSelfP0
+if gt get ecPromptArgIdx 0 0
+prl = argread get ecPromptArgIdx 0 q36TokInBuf 0 65535
+if gt prl 0
+pl = ulong prl
+else
+for i ulong len ecSelfP0 bound 64
+put q36TokInBuf i get ecSelfP0 i
+end
+end
+else
 if eq get ecUseLong 0 1
 pl = len ecLongPrompt
 for i ulong len ecLongPrompt bound 512
@@ -1400,7 +1964,8 @@ for i ulong len ecSelfP0 bound 64
 put q36TokInBuf i get ecSelfP0 i
 end
 end
-ntok = q36TokEncodeChatGlobal pl
+end
+ntok = ecEncodeChatSingle pl
 g = ecRunChat ntok get ecGenN 0
 engPrint ecRunTxt
 w = write 1 ecGenText 0 get ecGenTextLen 0
@@ -1435,13 +2000,6 @@ engPrint ecSelfPass
 end
 ret 0
 end
-
-text ecKtHead "KTEST kid="
-text ecKtVal " val="
-text ecKtOk " PASS\n"
-text ecKtFail " FAIL\n"
-
-text ecKtMismatch " MISMATCH row="
 
 fn ecReadU32 b view uchar * off ulong to uint
 b0 = uint get b off
@@ -1505,8 +2063,6 @@ ret true
 end
 ret false
 end
-
-text ecKtTolFail " TOL_FAIL row="
 
 fn ecCheckApprox64 refBuf view uchar * gotBuf view uchar * absTol f32 relTol f32 to bool
 for r ulong 64
@@ -1796,13 +2352,6 @@ engPrint ecKtOk
 ret ecKtCheckB8Elem sva slab
 end
 
-text ecKtAcc "  KTEST_ACC row0: bf16_x100="
-text ecKtAccW " w4_x100="
-text ecKtAccN " nvfp4_x100="
-text ecKtAccF " fp8_w4_x100="
-text ecKtAccFN " fp8_nvfp4_x100="
-text ecNegSign "-"
-
 fn ecPrintF32x100 b view uchar * off ulong to void
 w = or or uint get b off shl uint get b add off 1 8 or shl uint get b add off 2 16 shl uint get b add off 3 24
 f = bitcast f32 w
@@ -1939,9 +2488,6 @@ ecPrintF32x100 view nvB 0
 engPrint ecNl
 ret true
 end
-
-text ecKtMoeGu "  KTEST_MOE_GU row0: w4_x100="
-text ecKtMoeDn "  KTEST_MOE_DN row0: w4_x100="
 
 fn ecKtCheckMoeDn sva ulong to bool
 w4B = new uchar 256 0
@@ -2131,10 +2677,6 @@ end
 ret ecKtCheckMoeDn sva
 end
 
-text ecKtDump "  NVFP4_DUMP s0="
-text ecKtDumpW0 " w0="
-text ecKtDumpW1 " w1="
-
 fn ecKtDumpNvfp4 slab long to void
 rw = mapread slab 16777216 engIoBuf 0 64
 w0 = engGetU32Io 0
@@ -2302,22 +2844,6 @@ end
 ret 0
 end
 
-note True Concurrent B=8 Multi-Stream HTTP Batcher for Qwen 3.8 Flash Next
-global ecB8Fd int 8
-global ecB8State ulong 8
-global ecB8Ptoks uint 16384
-global ecB8Plen ulong 8
-global ecB8Pidx ulong 8
-global ecB8Pos ulong 8
-global ecB8Gen ulong 8
-global ecB8Max ulong 8
-global ecB8T0 ulong 8
-global ecB8T1 ulong 8
-global ecB8Txt uchar 131072
-global ecB8TxtLen ulong 8
-global ecB8Stream ulong 8
-global ecB8HdrSent ulong 8
-
 fn ecB8EnsureSseHdr b ulong to void
 if ne get ecB8Stream b 1
 ret
@@ -2342,7 +2868,7 @@ fn ecB8EmitSseTok b ulong tid ulong to void
 if ne get ecB8Stream b 1
 ret
 end
-if ge tid 248044
+if ge tid get ecTokSpecMin 0
 ret
 end
 ecB8EnsureSseHdr b
@@ -2365,7 +2891,7 @@ if lt gidn 4096
 put ecB8GenIds add mul b 4096 gidn uint tid
 put ecB8GenIdsLen b add gidn 1
 end
-if ge tid 248044
+if ge tid get ecTokSpecMin 0
 ret
 end
 off = ulong get q36TokOff tid
@@ -2460,7 +2986,7 @@ end
 fn ecB8InitSlot b ulong cfd int tot ulong to void
 ntok = ecEncodeMessagesHttp tot
 if eq ntok 0
-ntok = q36TokEncodeChatGlobal ecExtractContent tot
+ntok = ecEncodeChatSingle ecExtractContent tot
 end
 if gt ntok 2000
 ntok = ulong 2000
@@ -2750,6 +3276,7 @@ put ecGenN 0 24
 put ecPort 0 18095
 put ecSelfTest 0 0
 put ecUseLong 0 0
+put ecPromptArgIdx 0 0
 put engUseNvfp4 0 0
 put bonUseApu 0 1
 put bonUseNvfp4 0 0
@@ -2767,9 +3294,16 @@ put ecGenN 0 ecParseU ai
 end
 if eq c0 45
 if and ge al 6 eq c2 112
+if eq get a 3 114
+if lt add ai 1 ulong argcnt
+ai = add ai 1
+put ecPromptArgIdx 0 ai
+end
+else
 if lt add ai 1 ulong argcnt
 ai = add ai 1
 put ecPort 0 ecParseU ai
+end
 end
 end
 if and ge al 6 eq c2 115
@@ -2798,6 +3332,36 @@ end
 end
 ai = add ai 1
 end
+end
+
+fn ecServeHttp to int
+port = get ecPort 0
+lfd = ecListen port
+if lt lfd 0
+bonApuStop
+q4ApuStop
+rc = nvstop
+ret 40
+end
+engPrint ecListenA
+engPrintU port
+engPrint ecListenB
+if eq get q4B8Ready 0 1
+ecServeB8 int lfd
+else
+for conn ulong 1000000
+cfd = accept int lfd 524288
+if ge cfd 0
+ecHandleHttp int cfd
+c0 = fclose int cfd
+end
+end
+end
+c1 = fclose int lfd
+bonApuStop
+q4ApuStop
+rc = nvstop
+ret 0
 end
 
 fn main to int
@@ -2915,31 +3479,5 @@ rc = nvstop
 ret rrc
 end
 
-port = get ecPort 0
-lfd = ecListen port
-if lt lfd 0
-bonApuStop
-q4ApuStop
-rc = nvstop
-ret 40
-end
-engPrint ecListenA
-engPrintU port
-engPrint ecListenB
-if eq get q4B8Ready 0 1
-ecServeB8 int lfd
-else
-for conn ulong 1000000
-cfd = accept int lfd 524288
-if ge cfd 0
-ecHandleHttp int cfd
-c0 = fclose int cfd
-end
-end
-end
-c1 = fclose int lfd
-bonApuStop
-q4ApuStop
-rc = nvstop
-ret 0
+ret ecServeHttp
 end

@@ -22,6 +22,9 @@ global engLA4WVa ulong 128
 global engLA4SVa ulong 128
 global engLQNormVa ulong 128
 global engLKNormVa ulong 128
+global engLQBiasVa ulong 128
+global engLKBiasVa ulong 128
+global engLVBiasVa ulong 128
 global engLGateWVa ulong 128
 global engLGateSVa ulong 128
 global engLUpWVa ulong 128
@@ -100,6 +103,55 @@ global engCandIds uint 128
 global engDig uchar 32
 global engTokSeq uint 131072
 global engCurPos ulong 1
+global engKvCacheTok uint 32768
+global engKvCacheLen ulong 1
+
+note Dynamic UVM slab bump allocator (returns 256-byte aligned VA, writes outMap/outOff)
+global engAllocMap long 1
+global engAllocOff ulong 1
+global engMatWVa ulong 1
+global engMatSVa ulong 1
+global engFuseTidW long 4
+global engFuseTidS long 4
+global engFuseN ulong 4
+global engFuseOff ulong 4
+global engFuseSVa ulong 4
+text tNmEmb "embed_tokens.weight"
+text tNmLm "lm_head.weight"
+text tNmFNorm "norm.weight"
+text tNmInNorm "input_layernorm.weight"
+text tNmPostNorm "post_attention_layernorm.weight"
+text tNmQW "self_attn.q_proj.weight"
+text tNmQS "self_attn.q_proj.weight_scale_inv"
+text tNmKW "self_attn.k_proj.weight"
+text tNmKS "self_attn.k_proj.weight_scale_inv"
+text tNmVW "self_attn.v_proj.weight"
+text tNmVS "self_attn.v_proj.weight_scale_inv"
+text tNmOW "self_attn.o_proj.weight"
+text tNmOS "self_attn.o_proj.weight_scale_inv"
+text tNmQNorm "self_attn.q_norm.weight"
+text tNmKNorm "self_attn.k_norm.weight"
+text tNmQB "self_attn.q_proj.bias"
+text tNmKB "self_attn.k_proj.bias"
+text tNmVB "self_attn.v_proj.bias"
+text tNmGdnQkvW "linear_attn.in_proj_qkv.weight"
+text tNmGdnQkvS "linear_attn.in_proj_qkv.weight_scale_inv"
+text tNmGdnZW "linear_attn.in_proj_z.weight"
+text tNmGdnZS "linear_attn.in_proj_z.weight_scale_inv"
+text tNmGdnOutW "linear_attn.out_proj.weight"
+text tNmGdnOutS "linear_attn.out_proj.weight_scale_inv"
+text tNmGdnInA "linear_attn.in_proj_a.weight"
+text tNmGdnInB "linear_attn.in_proj_b.weight"
+text tNmGdnConv "linear_attn.conv1d.weight"
+text tNmGdnAlog "linear_attn.A_log"
+text tNmGdnDt "linear_attn.dt_bias"
+text tNmGdnNorm "linear_attn.norm.weight"
+text tNmGateW "mlp.gate_proj.weight"
+text tNmGateS "mlp.gate_proj.weight_scale_inv"
+text tNmUpW "mlp.up_proj.weight"
+text tNmUpS "mlp.up_proj.weight_scale_inv"
+text tNmDnW "mlp.down_proj.weight"
+text tNmDnS "mlp.down_proj.weight_scale_inv"
 
 fn engPrint s view uchar * to void
 r = write 1 s 0 len s
@@ -182,8 +234,8 @@ note 10: uFaReduceGate (specialized for hd, attnGate)
 engRegKernel 10 1 309 0
 note 11: qFp8ToW4B32Quant (on-GPU FP8->W4 quant, SMEM=1024)
 engRegKernel 11 0 121 1024
-note 12: vocab_chunk_top64 (64 chunks -> 128 cands)
-engRegKernel 12 0 112 2048
+note 12: uVocabChunkTop64 (shape-parameterized 64 chunks -> 128 cands for ANY MS_VOCAB)
+engRegKernel 12 1 313 2048
 note 13: qGdnConvL2Fast (causal conv1d + SiLU + L2-norm)
 engRegKernel 13 0 114 64
 if gt get engSpec MS_N_GDN 0
@@ -235,7 +287,11 @@ engRegKernel 45 1 419 0
 engRegKernel 46 1 430 0
 engRegKernel 47 1 431 4096
 engRegKernel 48 1 432 64
+if gt get engSpec MS_N_GDN 0
 engRegKernel 49 1 311 31744
+end
+note 50: uAddVecInplace (optional QKV F32 bias add for Qwen2/Qwen2.5)
+engRegKernel 50 1 312 0
 end
 
 fn engW off ulong to ulong
@@ -422,10 +478,6 @@ ret false
 end
 ret eq mapget get gbmem 3 0 4 1145324612
 end
-
-note Dynamic UVM slab bump allocator (returns 256-byte aligned VA, writes outMap/outOff)
-global engAllocMap long 1
-global engAllocOff ulong 1
 
 fn engSlabAlloc bytes ulong to ulong
 al = mul div add bytes 255 256 256
@@ -726,14 +778,6 @@ end
 ret va
 end
 
-global engMatWVa ulong 1
-global engMatSVa ulong 1
-global engFuseTidW long 4
-global engFuseTidS long 4
-global engFuseN ulong 4
-global engFuseOff ulong 4
-global engFuseSVa ulong 4
-
 fn engEmitQuantOne idx ulong wVa ulong sVa ulong K ulong to bool
 tidW = ulong get engFuseTidW idx
 dt = get stDtype tidW
@@ -930,40 +974,6 @@ end
 ret engPktRun
 end
 
-text tNmEmb "embed_tokens.weight"
-text tNmLm "lm_head.weight"
-text tNmFNorm "norm.weight"
-text tNmInNorm "input_layernorm.weight"
-text tNmPostNorm "post_attention_layernorm.weight"
-text tNmQW "self_attn.q_proj.weight"
-text tNmQS "self_attn.q_proj.weight_scale_inv"
-text tNmKW "self_attn.k_proj.weight"
-text tNmKS "self_attn.k_proj.weight_scale_inv"
-text tNmVW "self_attn.v_proj.weight"
-text tNmVS "self_attn.v_proj.weight_scale_inv"
-text tNmOW "self_attn.o_proj.weight"
-text tNmOS "self_attn.o_proj.weight_scale_inv"
-text tNmQNorm "self_attn.q_norm.weight"
-text tNmKNorm "self_attn.k_norm.weight"
-text tNmGdnQkvW "linear_attn.in_proj_qkv.weight"
-text tNmGdnQkvS "linear_attn.in_proj_qkv.weight_scale_inv"
-text tNmGdnZW "linear_attn.in_proj_z.weight"
-text tNmGdnZS "linear_attn.in_proj_z.weight_scale_inv"
-text tNmGdnOutW "linear_attn.out_proj.weight"
-text tNmGdnOutS "linear_attn.out_proj.weight_scale_inv"
-text tNmGdnInA "linear_attn.in_proj_a.weight"
-text tNmGdnInB "linear_attn.in_proj_b.weight"
-text tNmGdnConv "linear_attn.conv1d.weight"
-text tNmGdnAlog "linear_attn.A_log"
-text tNmGdnDt "linear_attn.dt_bias"
-text tNmGdnNorm "linear_attn.norm.weight"
-text tNmGateW "mlp.gate_proj.weight"
-text tNmGateS "mlp.gate_proj.weight_scale_inv"
-text tNmUpW "mlp.up_proj.weight"
-text tNmUpS "mlp.up_proj.weight_scale_inv"
-text tNmDnW "mlp.down_proj.weight"
-text tNmDnS "mlp.down_proj.weight_scale_inv"
-
 fn engGetU32Wide p ulong to uint
 b0 = uint get engWideBuf p
 b1 = shl uint get engWideBuf add p 1 8
@@ -1094,6 +1104,33 @@ ret false
 end
 put engLA4WVa L get engMatWVa 0
 put engLA4SVa L get engMatSVa 0
+put engLQBiasVa L 0
+put engLKBiasVa L 0
+put engLVBiasVa L 0
+tQB = stFindLayer L tNmQB
+if ge tQB 0
+vaQB = engLoadTensorF32 ulong tQB
+if eq vaQB 0
+ret false
+end
+put engLQBiasVa L vaQB
+end
+tKB = stFindLayer L tNmKB
+if ge tKB 0
+vaKB = engLoadTensorF32 ulong tKB
+if eq vaKB 0
+ret false
+end
+put engLKBiasVa L vaKB
+end
+tVB = stFindLayer L tNmVB
+if ge tVB 0
+vaVB = engLoadTensorF32 ulong tVB
+if eq vaVB 0
+ret false
+end
+put engLVBiasVa L vaVB
+end
 if eq get engSpec MS_QK_NORM 1
 tQN = stFindLayer L tNmQNorm
 tKN = stFindLayer L tNmKNorm
@@ -1260,6 +1297,16 @@ engArg 8
 ret engPktEmitGy 10 uint nQ 1 uint hd
 end
 
+fn engEmitAddBias dstVa ulong biasVa ulong N ulong to bool
+if eq biasVa 0
+ret true
+end
+engPtr dstVa
+engPtr biasVa
+engArg uint N
+ret engPktEmitGy 50 uint div add N 255 256 1 256
+end
+
 fn engEmitFaLayer L ulong faIdx ulong to bool
 H = get engSpec MS_H
 qN = mul get engSpec MS_NQ get engSpec MS_HD
@@ -1270,10 +1317,19 @@ kvN = mul get engSpec MS_NKV get engSpec MS_HD
 if not engEmitW4Gemv engW EW_XN get engLA1WVa L get engLA1SVa L engW EW_QKV H qN
 ret false
 end
+if not engEmitAddBias engW EW_QKV get engLQBiasVa L qN
+ret false
+end
 if not engEmitW4Gemv engW EW_XN get engLA2WVa L get engLA2SVa L engW EW_K H kvN
 ret false
 end
+if not engEmitAddBias engW EW_K get engLKBiasVa L kvN
+ret false
+end
 if not engEmitW4Gemv engW EW_XN get engLA3WVa L get engLA3SVa L engW EW_V H kvN
+ret false
+end
+if not engEmitAddBias engW EW_V get engLVBiasVa L kvN
 ret false
 end
 if not engEmitFaAttn L faIdx
@@ -1669,24 +1725,59 @@ ret 0
 end
 
 fn engPrefillSeq ntok ulong to ulong
+mx = sub get engSpec MS_MAX_CTX 1
+n = ntok
+if gt n mx
+n = mx
+end
+if gt n 32768
+n = ulong 32768
+end
+if eq n 0
+ret 999999
+end
+startPos = ulong 0
+if eq get engSpec MS_N_GDN 0
+prevLen = get engKvCacheLen 0
+lim = prevLen
+if gt lim sub n 1
+lim = sub n 1
+end
+while lt startPos lim bound 32768
+if ne get engKvCacheTok startPos get engTokSeq startPos
+break
+end
+startPos = add startPos 1
+end
+end
+if eq startPos 0
 engResetState
-for i ulong ntok bound 2048
+end
+i = startPos
+while lt i n bound 32768
 if not engLoadEmbed ulong get engTokSeq i
+put engKvCacheLen 0 i
 ret 999999
 end
 if not engSetPos i
+put engKvCacheLen 0 i
 ret 999999
 end
-if eq add i 1 ntok
+if eq add i 1 n
 if not engReplayPre 0
+put engKvCacheLen 0 i
 ret 999999
 end
 else
 if not engReplayPre 1
+put engKvCacheLen 0 i
 ret 999999
 end
 end
+put engKvCacheTok i get engTokSeq i
+i = add i 1
 end
-put engCurPos 0 ntok
+put engKvCacheLen 0 n
+put engCurPos 0 n
 ret engReadBestFromCands
 end

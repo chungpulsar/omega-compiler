@@ -52,6 +52,10 @@ fn ut_write_tgt_name u_fd int u_tgt ulong to void
     ctWriteAll u_fd uc_t_spirv
     ret
   end
+  if eq u_tgt UC_TGT_CIL
+    ctWriteAll u_fd uc_t_cil
+    ret
+  end
   ctWriteAll u_fd uc_t_wasm
 end
 
@@ -101,6 +105,9 @@ fn ut_is_binary_stdin to bool
 end
 
 fn ut_write_wm_out to ulong
+  if ne get utb_cap_on 0 0
+    ret utb_cap_wm
+  end
   u_n = get wm_out_len 0
   u_pos = ulong 0
   while lt u_pos u_n bound 1000000
@@ -119,6 +126,9 @@ fn ut_write_wm_out to ulong
 end
 
 fn ut_write_so_out to ulong
+  if ne get utb_cap_on 0 0
+    ret utb_cap_so
+  end
   u_n = get so_out_len 0
   u_pos = ulong 0
   while lt u_pos u_n bound 1000000
@@ -137,6 +147,9 @@ fn ut_write_so_out to ulong
 end
 
 fn ut_write_nk_out to ulong
+  if ne get utb_cap_on 0 0
+    ret utb_cap_nk
+  end
   u_n = get nk_out_len 0
   u_pos = ulong 0
   while lt u_pos u_n bound 1000000
@@ -155,6 +168,9 @@ fn ut_write_nk_out to ulong
 end
 
 fn ut_write_rv_out to ulong
+  if ne get utb_cap_on 0 0
+    ret utb_cap_rv
+  end
   u_n = get rv_out_len 0
   u_pos = ulong 0
   while lt u_pos u_n bound 1000000
@@ -173,6 +189,9 @@ fn ut_write_rv_out to ulong
 end
 
 fn ut_write_sv_out to ulong
+  if ne get utb_cap_on 0 0
+    ret utb_cap_sv
+  end
   u_n = get sv_out_len 0
   u_pos = ulong 0
   while lt u_pos u_n bound 1000000
@@ -181,6 +200,42 @@ fn ut_write_sv_out to ulong
       u_c = ulong 65536
     end
     u_w = write 1 sv_out u_pos u_c
+    if le u_w 0
+      u_e = write 2 ut_e_io 0 len ut_e_io
+      ret UT_ERR_IO
+    end
+    u_pos = add u_pos ulong u_w
+  end
+  ret 0
+end
+
+fn ut_write_cl_out to ulong
+  u_n = get cl_out_len 0
+  u_pos = ulong 0
+  while lt u_pos u_n bound 999999
+    u_c = sub u_n u_pos
+    if gt u_c 65536
+      u_c = ulong 65536
+    end
+    u_w = write 1 cl_out u_pos u_c
+    if le u_w 0
+      u_e = write 2 ut_e_io 0 len ut_e_io
+      ret UT_ERR_IO
+    end
+    u_pos = add u_pos ulong u_w
+  end
+  ret 0
+end
+
+fn ut_write_udl_out to ulong
+  u_n = get udl_out_len 0
+  u_pos = ulong 0
+  while lt u_pos u_n bound 999999
+    u_c = sub u_n u_pos
+    if gt u_c 65536
+      u_c = ulong 65536
+    end
+    u_w = write 1 udl_out u_pos u_c
     if le u_w 0
       u_e = write 2 ut_e_io 0 len ut_e_io
       ret UT_ERR_IO
@@ -262,6 +317,17 @@ fn ut_exec_spirv to ulong
   ret ut_write_sv_out
 end
 
+fn ut_exec_cil to ulong
+  u_rc = cl_run_in
+  if ne u_rc 0
+    ret u_rc
+  end
+  if ne ud_redir_out 0
+    ret 2
+  end
+  ret ut_write_cl_out
+end
+
 fn ut_exec_target u_tgt ulong to ulong
   if eq u_tgt UC_TGT_WASM
     ret ut_exec_wasm
@@ -277,6 +343,9 @@ fn ut_exec_target u_tgt ulong to ulong
   end
   if eq u_tgt UC_TGT_SPIRV
     ret ut_exec_spirv
+  end
+  if eq u_tgt UC_TGT_CIL
+    ret ut_exec_cil
   end
   ret 2
 end
@@ -333,6 +402,16 @@ fn ut_load_from_stdin u_tgt ulong to void
     put sv_in_len 0 u_n
     ret
   end
+  if eq u_tgt UC_TGT_CIL
+    cl_ens_in add u_n 1
+    u_cl = ulong 0
+    while lt u_cl u_n bound 999999
+      put cl_in u_cl get ud_in u_cl
+      u_cl = add u_cl 1
+    end
+    put cl_in_len 0 u_n
+    ret
+  end
 end
 
 fn ut_run_oir_target u_tgt ulong to int
@@ -342,7 +421,8 @@ fn ut_run_oir_target u_tgt ulong to int
   end
   put wm_allow_rec 0 0
   put rv_allow_rec 0 0
-  put rv_allow_fma 0 0
+  put rv_allow_math 0 0
+  put cl_allow_rec 0 0
   ut_load_from_stdin u_tgt
   ret int ut_exec_target u_tgt
 end
@@ -372,6 +452,10 @@ fn ut_load_from_region u_tgt ulong u_r ulong u_p ulong u_e ulong to void
   if eq u_tgt UC_TGT_SPIRV
     sv_ens_in add u_len 1
     put sv_in_len 0 u_len
+  end
+  if eq u_tgt UC_TGT_CIL
+    cl_ens_in add u_len 1
+    put cl_in_len 0 u_len
   end
   u_off = ulong 0
   while lt u_off u_len bound 1000000
@@ -405,6 +489,11 @@ fn ut_load_from_region u_tgt ulong u_r ulong u_p ulong u_e ulong to void
         put sv_in add u_off u_s get a_wb u_s
       end
     end
+    if eq u_tgt UC_TGT_CIL
+      for u_cl ulong u_c bound 65536
+        put cl_in add u_off u_cl get a_wb u_cl
+      end
+    end
     u_off = add u_off u_c
   end
 end
@@ -416,6 +505,10 @@ fn ut_emit_raw_ir u_r ulong u_p ulong u_e ulong to ulong
   end
   if eq u_len 0
     ret UT_ERR_IO
+  end
+  if ne get utb_cap_on 0 0
+    utb_cap_push_region u_r u_p u_e
+    ret 0
   end
   if ne ud_redir_out 0
     ret 2
@@ -469,6 +562,9 @@ fn ut_emit_sem_id u_r ulong u_p ulong u_e ulong to ulong
     put ui_hex mul u_j 2 sh_hexd shr u_hb 4
     put ui_hex add mul u_j 2 1 sh_hexd and u_hb 15
   end
+  if ne get utb_cap_on 0 0
+    ret utb_cap_sem_id
+  end
   if ne ud_redir_out 0
     ret 2
   end
@@ -507,9 +603,9 @@ fn ut_emit_ogv_rv64 u_r ulong u_p ulong u_e ulong to ulong
     u_pos = add u_pos u_c
   end
   put rv_allow_rec 0 1
-  put rv_allow_fma 0 0
+  put rv_allow_math 0 0
   if eq get ogv_state 0 1
-    put rv_allow_fma 0 1
+    put rv_allow_math 0 1
   end
   u_rc = rv_run_bounded 128
   if ne u_rc 0
@@ -525,6 +621,46 @@ fn ut_emit_ogv_rv64 u_r ulong u_p ulong u_e ulong to ulong
   ret ut_write_rv_out
 end
 
+fn ut_emit_dynlink u_tgt ulong u_r ulong u_p ulong u_e ulong to ulong
+  u_len = ulong 0
+  if gt u_e u_p
+    u_len = sub u_e u_p
+  end
+  if eq u_len 0
+    ret UT_ERR_IO
+  end
+  if not udl_ens_in add u_len 1
+    ret UT_ERR_IO
+  end
+  put udl_in_len 0 u_len
+  u_b = get a_rb u_r
+  u_off = ulong 0
+  while lt u_off u_len bound 999999
+    u_c = sub u_len u_off
+    if gt u_c 65536
+      u_c = ulong 65536
+    end
+    a_stage u_b add u_p u_off u_c
+    for u_i ulong u_c bound 65536
+      put udl_in add u_off u_i get a_wb u_i
+    end
+    u_off = add u_off u_c
+  end
+  u_rc = UDL_ERR
+  if eq u_tgt UC_CAP_DYNLINK_A64
+    u_rc = udl_link_a64
+  else
+    u_rc = udl_link_x86
+  end
+  if ne u_rc UDL_OK
+    ret u_rc
+  end
+  if ne ud_redir_out 0
+    ret 2
+  end
+  ret ut_write_udl_out
+end
+
 fn ut_capture_and_emit u_r ulong u_p ulong u_e ulong to ulong
   u_tgt = get ut_st 0
   u_from_src = get ut_st 1
@@ -537,10 +673,18 @@ fn ut_capture_and_emit u_r ulong u_p ulong u_e ulong to ulong
   if eq u_tgt UC_CAP_SEM_ID
     ret ut_emit_sem_id u_r u_p u_e
   end
+  if or eq u_tgt UC_CAP_DYNLINK_A64 eq u_tgt UC_CAP_DYNLINK_X86
+    ret ut_emit_dynlink u_tgt u_r u_p u_e
+  end
   if eq u_tgt UC_TGT_WASM
     put wm_allow_rec 0 u_from_src
     ut_load_from_region u_tgt u_r u_p u_e
     ret ut_exec_wasm
+  end
+  if eq u_tgt UC_TGT_CIL
+    put cl_allow_rec 0 u_from_src
+    ut_load_from_region u_tgt u_r u_p u_e
+    ret ut_exec_cil
   end
   if and ne get ir_srec 0 0 ne u_tgt UC_TGT_RV64
     ret ut_fail_target_feat get ir_rln 0 ut_e_rec_mid u_tgt 3
@@ -552,7 +696,7 @@ fn ut_capture_and_emit u_r ulong u_p ulong u_e ulong to ulong
   end
   if eq u_tgt UC_TGT_RV64
     put rv_allow_rec 0 u_from_src
-    put rv_allow_fma 0 u_from_src
+    put rv_allow_math 0 u_from_src
   end
   ut_load_from_region u_tgt u_r u_p u_e
   ret ut_exec_target u_tgt
@@ -636,7 +780,38 @@ fn ut_count_ogv_head_nl to ulong
   ret u_c
 end
 
-fn ut_run_src_target u_tgt ulong u_he ulong to int
+fn ut_try_wasm_v7 to int
+  u_len = sub get ud_st 1 len ut_s_ir_nl
+  if or eq u_len 0 gt u_len W7_MAX_IN
+    ret -1
+  end
+  w7_ens_in add u_len 1
+  u_i = ulong 0
+  while lt u_i u_len bound 4194304
+    put w7_in u_i get ud_out add u_i len ut_s_ir_nl
+    u_i = add u_i 1
+  end
+  put w7_in_len 0 u_len
+  if not w7_needs_v7
+    ret -1
+  end
+  u_rc = w7_run_in
+  if ne u_rc 0
+    ret int u_rc
+  end
+  u_on = get w7_out_len 0
+  wm_ens_in add u_on 1
+  u_j = ulong 0
+  while lt u_j u_on bound 8388608
+    put wm_in u_j get w7_out u_j
+    u_j = add u_j 1
+  end
+  put wm_in_len 0 u_on
+  put wm_allow_rec 0 1
+  ret int ut_exec_wasm
+end
+
+fn ut_run_src_target u_tgt ulong u_he ulong u_direct bool to int
   u_n = get ud_st 0
   put ud_st 1 0
   u_rem_l = ulong 0
@@ -666,6 +841,13 @@ fn ut_run_src_target u_tgt ulong u_he ulong to int
       ud_out_push_in u_he sub u_n u_he
     end
   end
+  note Generated OM-2 uses the compiler frontend, including its floating-point helpers.
+  if and u_direct and eq u_tgt UC_TGT_WASM not ut_is_bare_ir_ud u_fp
+    u_w7r = ut_try_wasm_v7
+    if ge u_w7r 0
+      ret u_w7r
+    end
+  end
   if eq u_tgt UC_TGT_RV64
     note Route ordinary OM source through the same RV64 front end as
     note PROGRAM input. Public OSC1IR and explicit ir input stay separate.
@@ -684,6 +866,8 @@ fn ut_run_src_target u_tgt ulong u_he ulong to int
       end
       put omgs_hex_in_len 0 u_len
       put ogv_state 0 1
+      note Declarations can fail before we have a generated IR header.
+      put lbase 0 u_rem_l
       ogv_prepare
       u_add_l = ut_count_ogv_head_nl
       if gt u_add_l u_rem_l

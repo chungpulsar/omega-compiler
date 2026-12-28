@@ -4,7 +4,7 @@ note seed/omc/uni/uni_uncol.om: Pure Seeded OM-2 UNCOL Multi-Language Front-End 
 note Library unit (no om2 header, no fn main; all top-level symbols prefixed uu_ / UU_, locals u_*).
 note Composes after: omc-core, bw_enc_sm121, emit_sm121, cubin_pack, uncol_front, uni_cli, uni_dispatch,
 note uni_ir, uni_targets, uni_gpu, uni_mix.
-note Connects --mode c|python|rust|go|zig|js|cuda|lean|custom, --lang-spec <tsv>, --print-langs,
+note Connects --mode c|python|rust|go|zig|js|cuda|lean|fsharp|csharp|dew|custom, --lang-spec <tsv>, --print-langs,
 note --emit-om2, --emit-ir, --emit-evp, --sem-id, faithful CUDA __global__ SM121/WGSL/SPIR-V lowering,
 note all 17 targets, and --cubin inside one standalone omc.
 
@@ -13,6 +13,7 @@ global uu_st ulong 4
 
 text uu_e_spec "omc: failed to read --lang-spec file\n"
 text uu_e_io "omc: uncol I/O error\n"
+text uu_e_source "omc: uncol source allocation failed\n"
 text uu_e_tgt "omc: unsupported --target for this UNCOL input\n"
 text uu_e_evp "omc: --emit-evp requires Lean 4 theorem input\n"
 text uu_e_evp_tgt "omc: Lean 4 theorem output (.evp) cannot be combined with --target, --emit-om2, --emit-ir, --sem-id, or --cubin\n"
@@ -107,12 +108,20 @@ fn uu_set_target_name u_tgt ulong to void
     uu_copy_tgt_str uc_t_gfx942
     ret
   end
+  if eq u_tgt UC_TGT_GFX1201
+    uu_copy_tgt_str uc_t_gfx1201
+    ret
+  end
   if eq u_tgt UC_TGT_TILE_A64
     uu_copy_tgt_str uc_t_tile_a64
     ret
   end
   if eq u_tgt UC_TGT_SM103
     uu_copy_tgt_str uc_t_sm103
+    ret
+  end
+  if eq u_tgt UC_TGT_CIL
+    uu_copy_tgt_str uc_t_cil
     ret
   end
   uu_copy_tgt_str uc_t_a64linux
@@ -142,6 +151,15 @@ fn uu_mode_to_lang u_m ulong to ulong
   end
   if eq u_m UC_MODE_LEAN
     ret UF_LANG_LEAN
+  end
+  if eq u_m UC_MODE_FSHARP
+    ret UF_LANG_FSHARP
+  end
+  if eq u_m UC_MODE_CSHARP
+    ret UF_LANG_CSHARP
+  end
+  if eq u_m UC_MODE_DEW
+    ret UF_LANG_DEW
   end
   ret UF_LANG_CUSTOM
 end
@@ -220,7 +238,7 @@ fn uu_copy_out_to_ud_in to void
   u_n = get uf_olen 0
   ud_ens_in add u_n 1
   u_i = ulong 0
-  while lt u_i u_n bound 100000000
+  while lt u_i u_n bound 9223372036854775807
     put ud_in u_i get uf_out u_i
     u_i = add u_i 1
   end
@@ -234,6 +252,19 @@ end
 fn uu_config_lower u_lang ulong u_tgt ulong to bool
   put uf_cfg 0 UF_CUDA_AUTO
   put uf_cfg 1 UF_LEAN_AUTO
+  put uf_di_mode 0 0
+  if ne get uc_st 20 0
+    put uf_di_mode 0 3
+  else
+    if and eq get uc_st 48 0 and eq get uc_st 19 0 eq get uc_st 49 0
+      if or eq u_tgt UC_TGT_NONE eq u_tgt UC_TGT_A64LINUX
+        put uf_di_mode 0 1
+      end
+      if eq u_tgt UC_TGT_X86LINUX
+        put uf_di_mode 0 2
+      end
+    end
+  end
   if ne get uc_st 49 0
     put uf_cfg 1 UF_LEAN_EVP
   end
@@ -261,7 +292,7 @@ fn uu_config_lower u_lang ulong u_tgt ulong to bool
     put uf_cfg 0 UF_CUDA_SPIRV
     ret true
   end
-  if or ug_is_tile_gpu_target u_tgt or eq u_tgt UC_TGT_GFX942 eq u_tgt UC_TGT_SM103
+  if or ug_is_tile_gpu_target u_tgt or uc_is_amd_hsa u_tgt eq u_tgt UC_TGT_SM103
     u_w = write 2 uu_e_cuda_gpu 0 len uu_e_cuda_gpu
     ret false
   end
@@ -596,6 +627,39 @@ fn uu_dispatch_cuda_desc u_tgt ulong to int
   ret uu_write_sm121_sass u_nb
 end
 
+fn uu_dispatch_dllimport u_tgt ulong to int
+  if ne get uc_st 49 0
+    u_w0 = write 2 uu_e_evp 0 len uu_e_evp
+    ret int UF_RC_REFUSE
+  end
+  if ne get uc_st 36 0
+    u_w1 = write 2 ud_e_cubin_tgt 0 len ud_e_cubin_tgt
+    ret 2
+  end
+  u_md = get uf_di_mode 0
+  if and ne u_md 1 ne u_md 2
+    u_w2 = write 2 uu_e_tgt 0 len uu_e_tgt
+    ret 2
+  end
+  u_n = get uf_olen 0
+  ud_ens_out add u_n 1
+  u_i = ulong 0
+  while lt u_i u_n bound 999999
+    put ud_out u_i get uf_out u_i
+    u_i = add u_i 1
+  end
+  put ud_st 1 u_n
+  put ud_st 2 0
+  put ud_st 3 1
+  put ut_st 1 1
+  if eq u_md 1
+    put ut_st 0 UC_CAP_DYNLINK_A64
+  else
+    put ut_st 0 UC_CAP_DYNLINK_X86
+  end
+  ret rz_omc_main
+end
+
 fn uu_dispatch_om2 u_tgt ulong to int
   if ne get uc_st 49 0
     u_w0 = write 2 uu_e_evp 0 len uu_e_evp
@@ -610,13 +674,13 @@ fn uu_dispatch_om2 u_tgt ulong to int
   end
   uu_copy_out_to_ud_in
   if ne get uc_st 48 0
-    ret ut_run_src_target UC_CAP_RAW_IR 0
+    ret ut_run_src_target UC_CAP_RAW_IR 0 false
   end
   if ne get uc_st 19 0
-    ret ut_run_src_target UC_CAP_SEM_ID 0
+    ret ut_run_src_target UC_CAP_SEM_ID 0 false
   end
   if or uc_is_m4_target u_tgt eq u_tgt UC_TGT_SPIRV
-    ret ut_run_src_target u_tgt 0
+    ret ut_run_src_target u_tgt 0 false
   end
   if gt u_tgt UC_TGT_X86EFI
     u_w2 = write 2 uu_e_tgt 0 len uu_e_tgt
@@ -626,11 +690,96 @@ fn uu_dispatch_om2 u_tgt ulong to int
     ret umx_run true
   end
   put ud_st 1 0
-  ud_push_cli_target
+  u_is_obj = and ge get ud_st 0 7 and eq get ud_in 0 111 and eq get ud_in 1 98 and eq get ud_in 2 106 and eq get ud_in 3 101 and eq get ud_in 4 99 and eq get ud_in 5 116 eq get ud_in 6 10
+  if not u_is_obj
+    ud_push_cli_target
+  end
   ud_out_push_in 0 get ud_st 0
   put ud_st 2 0
   put ud_st 3 1
   ret rz_omc_main
+end
+
+fn uu_blood_load_stdin to bool
+  u_in = get ud_st 0
+  u_fi = get bf_fcnt 0
+  u_st0 = get bf_slen 0
+  if not bf_ens_src add add u_st0 u_in 2
+    ret false
+  end
+  u_j = ulong 0
+  while lt u_j u_in bound 9223372036854775807
+    put bf_src add u_st0 u_j get ud_in u_j
+    u_j = add u_j 1
+  end
+  u_end = add u_st0 u_in
+  put bf_src u_end 10
+  u_end = add u_end 1
+  put bf_fstart u_fi u_st0
+  put bf_fend u_fi u_end
+  put bf_fns u_fi 0
+  put bf_fcnt 0 add u_fi 1
+  put bf_slen 0 u_end
+  ret true
+end
+
+fn uu_blood_load_inputs to int
+  u_bp = new uchar 1024 0
+  if ne get uc_st 72 0
+    u_pl = get uc_st 73
+    for u_bi ulong u_pl bound 1024
+      put u_bp u_bi get uc_bpkg u_bi
+    end
+    if not bf_load_pkg_file u_bp u_pl
+      bf_write_err 2
+      ret int get bf_st 0
+    end
+  end
+  u_pc = get uc_st 7
+  if gt u_pc 0
+    for u_pi ulong u_pc bound 256
+      u_al0 = argread get uc_pos u_pi u_bp 0 1024
+      if le u_al0 0
+        u_w0 = write 2 uu_e_io 0 len uu_e_io
+        ret 2
+      end
+      if not bf_add_file u_bp ulong u_al0
+        bf_write_err 2
+        ret int get bf_st 0
+      end
+    end
+    ret 0
+  end
+  if not uu_blood_load_stdin
+    bf_write_err 2
+    ret int get bf_st 0
+  end
+  ret 0
+end
+
+fn uu_run_blood u_tgt ulong to int
+  bf_reset
+  u_lrc = uu_blood_load_inputs
+  if ne u_lrc 0
+    ret u_lrc
+  end
+  u_brc = bf_compile_loaded eq u_tgt UC_TGT_A64MACOS bf_src_metal_macos
+  if ne u_brc BF_OK
+    bf_write_err 2
+    ret int u_brc
+  end
+  u_bl = get bf_hlen 0
+  if not uf_ens_out add u_bl 1
+    u_w1 = write 2 uu_e_source 0 len uu_e_source
+    ret int UF_RC_REFUSE
+  end
+  u_k = ulong 0
+  while lt u_k u_bl bound 9223372036854775807
+    put uf_out u_k get bf_hdr u_k
+    u_k = add u_k 1
+  end
+  put uf_olen 0 u_bl
+  ret uu_dispatch_om2 u_tgt
 end
 
 fn uu_run to int
@@ -639,6 +788,9 @@ fn uu_run to int
     ret 2
   end
   u_tgt = get uc_st 0
+  if eq get uc_st 1 UC_MODE_BLOOD
+    ret uu_run_blood u_tgt
+  end
   uu_set_target_name u_tgt
   u_lang = uu_mode_to_lang get uc_st 1
   if ne get uc_st 45 0
@@ -658,11 +810,11 @@ fn uu_run to int
   end
   u_in = get ud_st 0
   if not uf_ens_src add u_in 1
-    u_w1 = write 2 uu_e_io 0 len uu_e_io
+    u_w1 = write 2 uu_e_source 0 len uu_e_source
     ret int UF_RC_REFUSE
   end
   u_i = ulong 0
-  while lt u_i u_in bound 100000000
+  while lt u_i u_in bound 9223372036854775807
     put uf_src u_i get ud_in u_i
     u_i = add u_i 1
   end
@@ -681,6 +833,9 @@ fn uu_run to int
   end
   if eq u_kind UF_OUT_CUDA_DESC
     ret uu_dispatch_cuda_desc u_tgt
+  end
+  if eq u_kind UF_OUT_DLLIMPORT
+    ret uu_dispatch_dllimport u_tgt
   end
   ret uu_dispatch_om2 u_tgt
 end

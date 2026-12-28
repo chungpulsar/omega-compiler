@@ -1,11 +1,12 @@
 note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+om2
 note seed/omc/uni/uni_mix.om: Pure Seeded OM-2 Milestone 6 Single-File Mixed Host+GPU Compiler.
-note Library unit (no om2 header, no fn main; all top-level symbols prefixed umx_ / UMX_, locals u_*).
+note Library unit (no fn main; all top-level symbols prefixed umx_ / UMX_, locals u_*).
 note Composes after: omc-core, M1..M5 libs, uni_cli, uni_dispatch, uni_ir, uni_dialects, uni_targets, uni_gpu.
 note
 note Fast-scans regular .om / om2 host units for top-level:
-note   kernel <name> target <sm121|sm90|intel-xe|spirv|wgsl|gfx942|tile-a64> [chip <id>]
+note   kernel <name> target <sm121|sm90|intel-xe|spirv|wgsl|gfx942|gfx1201|tile-a64> [chip <id>]
 note     ...
 note   end
 note Zero overhead on normal .om/.omi files (AIEN Crucible 0% regression).
@@ -26,7 +27,7 @@ note   6 = bin_len
 note   7 = cert_len (96 or 0)
 note   8 = hxp_len (SM121 HXP1 length or 0)
 note   9 = spark_rt_injected (0/1: tracks once-only spark driver source splice)
-note  10 = spark_drv_mask (bitmask: 1=rt, 2=blas, 4=dnn, 8=math, 16=amd-kfd, 32=intel-xe)
+note  10 = spark_drv_mask (bitmask: 1=rt, 2=blas, 4=dnn, 8=math, 16=amd-kfd, 32=intel-xe, 64=memlend, 128=hailo)
 note  11 = has_om2_hdr (0/1: set during prescan if top-level om2 header exists)
 note  12 = om2_hdr_ls (byte offset of first top-level om2 header line)
 note  13 = om2_hdr_len (byte length of first top-level om2 header line)
@@ -62,6 +63,8 @@ text umx_s_spark_math "spark-math"
 text umx_s_spark_all "spark-all"
 text umx_s_amd_kfd "amd-kfd"
 text umx_s_intel_xe "intel-xe"
+text umx_s_memlend "memlend"
+text umx_s_hailo "hailo"
 
 text umx_s_const_pfx "const "
 text umx_s_len_sfx "_len ulong "
@@ -102,7 +105,7 @@ text umx_e_hdr "omc: invalid kernel header (expected: kernel <name> target <gpu>
 text umx_e_unclosed "omc: unclosed kernel ... end block\n"
 text umx_e_dir "omc: invalid directive inside kernel block\n"
 text umx_e_empty "omc: kernel emitted zero bytes\n"
-text umx_e_drv "omc: invalid driver directive (expected: driver spark|spark-nvrm|spark-blas|spark-dnn|spark-math|spark-all|amd-kfd|intel-xe)\n"
+text umx_e_drv "omc: invalid driver directive (expected: driver spark|spark-nvrm|spark-blas|spark-dnn|spark-math|spark-all|amd-kfd|intel-xe|memlend|hailo)\n"
 text umx_e_up_big "omc: SM121 kernel exceeds upload buffer cap\n"
 
 const UMX_UPLOAD_MAX ulong 4194048
@@ -470,6 +473,12 @@ fn umx_parse_driver u_q ulong u_le ulong to ulong
   if umx_word_eq u_ns u_ne umx_s_intel_xe
     u_mask = ulong 32
   end
+  if umx_word_eq u_ns u_ne umx_s_memlend
+    u_mask = ulong 64
+  end
+  if umx_word_eq u_ns u_ne umx_s_hailo
+    u_mask = ulong 128
+  end
   if eq u_mask 0
     ret 0
   end
@@ -720,6 +729,33 @@ fn umx_hoist_type_decls u_he ulong to void
     u_p = u_next
   end
 end
+fn umx_is_macos_target to bool
+  if eq get uc_st 0 UC_TGT_A64MACOS
+    ret true
+  end
+  u_he = get ud_st 4
+  if lt u_he 5
+    ret false
+  end
+  u_lim = sub u_he 4
+  u_i = ulong 0
+  while lt u_i u_lim bound 4096
+    if eq get ud_in u_i 109
+      if eq get ud_in add u_i 1 97
+        if eq get ud_in add u_i 2 99
+          if eq get ud_in add u_i 3 111
+            if eq get ud_in add u_i 4 115
+              ret true
+            end
+          end
+        end
+      end
+    end
+    u_i = add u_i 1
+  end
+  ret false
+end
+
 fn umx_maybe_inject_spark_rt to void
   u_mask = get umx_st 10
   if eq u_mask 0
@@ -745,6 +781,17 @@ fn umx_maybe_inject_spark_rt to void
   end
   if ne and u_mask 32 0
     umx_push_src_unit umx_src_intel_xe
+  end
+  if ne and u_mask 64 0
+    umx_push_src_unit umx_src_ml_core
+    if umx_is_macos_target
+      umx_push_src_unit umx_src_ml_mac_rt
+    else
+      umx_push_src_unit umx_src_ml_lin_rt
+    end
+  end
+  if ne and u_mask 128 0
+    umx_push_src_unit umx_src_hs_vdma
   end
   put umx_st 9 1
 end
@@ -784,6 +831,9 @@ fn umx_parse_gpu_target u_s ulong u_e ulong to ulong
   end
   if or umx_word_eq u_s u_e uc_t_gfx942 umx_word_eq u_s u_e uc_t_amd_gfx942
     ret UC_TGT_GFX942
+  end
+  if or umx_word_eq u_s u_e uc_t_gfx1201 umx_word_eq u_s u_e uc_t_amd_gfx1201
+    ret UC_TGT_GFX1201
   end
   if umx_word_eq u_s u_e uc_t_tile_a64
     ret UC_TGT_TILE_A64
@@ -1291,19 +1341,16 @@ fn umx_compile_spirv_scalar u_bstart ulong u_bend ulong to ulong
   ret 0
 end
 
-fn umx_compile_gfx942 u_bstart ulong u_bend ulong to ulong
+fn umx_compile_hsa u_tgt ulong u_bstart ulong u_bend ulong to ulong
   u_blen = ulong 0
   if gt u_bend u_bstart
     u_blen = sub u_bend u_bstart
   end
-  hs_ens_in add u_blen 1
-  u_i = ulong 0
-  while lt u_i u_blen bound 100000000
-    put hs_in u_i get ud_in add u_bstart u_i
-    u_i = add u_i 1
+  u_rc = ug_compile_hsa u_tgt u_bstart u_blen umx_kchip get umx_st 3
+  if or eq u_tgt UC_TGT_GFX1201 ne get umx_st 3 0
+    note The AMD profile load replaced the chip table. Refresh before the next tile.
+    put umx_st 5 0
   end
-  put hs_in_len 0 u_blen
-  u_rc = hs_run_in
   if ne u_rc 0
     ret u_rc
   end
@@ -1882,8 +1929,8 @@ fn umx_run u_force_om2 bool to int
 
         u_ktgt = get umx_st 2
         u_krc = ulong 0
-        if eq u_ktgt UC_TGT_GFX942
-          u_krc = umx_compile_gfx942 u_bstart u_bend
+        if uc_is_amd_hsa u_ktgt
+          u_krc = umx_compile_hsa u_ktgt u_bstart u_bend
         else
           if eq u_ktgt UC_TGT_SM103
             u_krc = umx_compile_sm103 u_bstart u_bend
