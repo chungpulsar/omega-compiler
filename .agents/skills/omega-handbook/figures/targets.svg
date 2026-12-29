@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900" role="img" aria-labelledby="t d">
+<title id="t">One compiler, 19 targets</title>
+<desc id="d">Omega and 11 language front ends flow into omc, which emits 7 CPU and firmware targets, 6 portable targets and 6 GPU targets.</desc>
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Copyright (c) 2026 Drake Stapleton <drake@aienos.com> -->
+<style>
+svg{--gold:#ffc24d;--cyan:#39e0ff;--violet:#b28bff;--ink:#ffffff;--soft:#b9c3dc;--line:#26304d}
+text{font-family:Inter,system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;fill:var(--ink)}
+.mono{font-family:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.soft{fill:var(--soft)}.gold{fill:var(--gold)}.cyan{fill:var(--cyan)}.violet{fill:var(--violet)}
+.title{font-size:84px;font-weight:800;letter-spacing:-2.5px}
+.note{font-size:26px;fill:var(--soft)}
+.sweep{animation:sweep 4s linear infinite;animation-delay:calc(-1.2s - var(--t,0s))}
+@keyframes sweep{from{transform:translateX(-700px)}to{transform:translateX(1900px)}}
+@keyframes flow{from{stroke-dashoffset:100}to{stroke-dashoffset:0}}
+@keyframes breathe{0%,100%{opacity:.65}50%{opacity:1}}
+.breathe{animation:breathe 4s ease-in-out infinite;animation-delay:calc(-1s - var(--t,0s))}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}.sweep,.scan,.pulse{display:none}}
+</style>
+<defs>
+<radialGradient id="ga"><stop offset="0" stop-color="#ff9d2e" stop-opacity=".42"/><stop offset="1" stop-color="#ff9d2e" stop-opacity="0"/></radialGradient>
+<radialGradient id="gb"><stop offset="0" stop-color="#2b7bff" stop-opacity=".45"/><stop offset="1" stop-color="#2b7bff" stop-opacity="0"/></radialGradient>
+<radialGradient id="gc"><stop offset="0" stop-color="#8a4dff" stop-opacity=".42"/><stop offset="1" stop-color="#8a4dff" stop-opacity="0"/></radialGradient>
+<linearGradient id="hot" x1="0" x2="1"><stop offset="0" stop-color="#39e0ff"/><stop offset=".5" stop-color="#b28bff"/><stop offset="1" stop-color="#ffc24d"/></linearGradient>
+<linearGradient id="band" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".62"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<filter id="bloom" x="-30%" y="-60%" width="160%" height="220%"><feGaussianBlur stdDeviation="22"/></filter>
+</defs>
+<style>
+path{fill:none;stroke-dasharray:var(--dash,none);animation:flow 4s linear infinite;animation-delay:calc(var(--d,0)*-.37s - var(--t,0s))}
+.wire{stroke-width:3;opacity:.75}.glow{stroke-width:13;opacity:.13}
+.pulse{--dash:5 95;stroke-width:7;stroke-linecap:round}
+.l{font-size:30px;font-weight:600}.k{font-size:25px;font-weight:700}.r{font-size:25px;fill:var(--soft)}
+</style>
+<defs>
+<g id="in"><path pathLength="100" style="--d:0" d="M270 214C470 214 440 508 640 508"/><path pathLength="100" style="--d:4" d="M270 267C470 267 440 508 640 508"/><path pathLength="100" style="--d:8" d="M270 320C470 320 440 508 640 508"/><path pathLength="100" style="--d:2" d="M270 374C470 374 440 508 640 508"/><path pathLength="100" style="--d:6" d="M270 427C470 427 440 508 640 508"/><path pathLength="100" style="--d:10" d="M270 481C470 481 440 508 640 508"/><path pathLength="100" style="--d:1" d="M270 534C470 534 440 508 640 508"/><path pathLength="100" style="--d:5" d="M270 588C470 588 440 508 640 508"/><path pathLength="100" style="--d:9" d="M270 641C470 641 440 508 640 508"/><path pathLength="100" style="--d:3" d="M270 695C470 695 440 508 640 508"/><path pathLength="100" style="--d:7" d="M270 748C470 748 440 508 640 508"/><path pathLength="100" style="--d:11" d="M270 802C470 802 440 508 640 508"/></g>
+<g id="cpu"><path pathLength="100" style="--d:0" d="M640 508C870 508 830 202 1070 202"/><path pathLength="100" style="--d:4" d="M640 508C870 508 830 236 1070 236"/><path pathLength="100" style="--d:8" d="M640 508C870 508 830 270 1070 270"/><path pathLength="100" style="--d:2" d="M640 508C870 508 830 304 1070 304"/><path pathLength="100" style="--d:6" d="M640 508C870 508 830 338 1070 338"/><path pathLength="100" style="--d:10" d="M640 508C870 508 830 372 1070 372"/><path pathLength="100" style="--d:1" d="M640 508C870 508 830 406 1070 406"/></g>
+<g id="port"><path pathLength="100" style="--d:5" d="M640 508C870 508 830 440 1070 440"/><path pathLength="100" style="--d:9" d="M640 508C870 508 830 474 1070 474"/><path pathLength="100" style="--d:3" d="M640 508C870 508 830 509 1070 509"/><path pathLength="100" style="--d:7" d="M640 508C870 508 830 542 1070 542"/><path pathLength="100" style="--d:0" d="M640 508C870 508 830 576 1070 576"/><path pathLength="100" style="--d:4" d="M640 508C870 508 830 610 1070 610"/></g>
+<g id="gpu"><path pathLength="100" style="--d:8" d="M640 508C870 508 830 644 1070 644"/><path pathLength="100" style="--d:2" d="M640 508C870 508 830 678 1070 678"/><path pathLength="100" style="--d:6" d="M640 508C870 508 830 712 1070 712"/><path pathLength="100" style="--d:10" d="M640 508C870 508 830 746 1070 746"/><path pathLength="100" style="--d:1" d="M640 508C870 508 830 780 1070 780"/><path pathLength="100" style="--d:5" d="M640 508C870 508 830 814 1070 814"/></g>
+<radialGradient id="core"><stop offset="0" stop-color="#fff"/><stop offset=".3" stop-color="#ffe2a3"/><stop offset=".62" stop-color="#ffb02e"/><stop offset="1" stop-color="#ff7a1a"/></radialGradient>
+</defs>
+<rect width="1600" height="900" rx="28" fill="#04050c"/>
+<ellipse cx="640" cy="508" rx="520" ry="430" fill="url(#ga)"/>
+<ellipse cx="1220" cy="240" rx="520" ry="360" fill="url(#gb)"/>
+<ellipse cx="1180" cy="640" rx="520" ry="360" fill="url(#gc)"/>
+<g class="breathe" filter="url(#bloom)"><text x="72" y="128" class="title" style="fill:url(#hot)">One compiler. 19 targets.</text></g>
+<text x="72" y="128" class="title" style="fill:url(#hot)">One compiler. 19 targets.</text>
+<use href="#in" class="glow" stroke="#fff"/><use href="#in" class="wire" stroke="#8fa3d8"/>
+<use href="#cpu" class="glow" stroke="#39e0ff"/><use href="#cpu" class="wire" stroke="#39e0ff"/>
+<use href="#port" class="glow" stroke="#b28bff"/><use href="#port" class="wire" stroke="#b28bff"/>
+<use href="#gpu" class="glow" stroke="#ffc24d"/><use href="#gpu" class="wire" stroke="#ffc24d"/>
+<g class="pulse" stroke="#fff" stroke-opacity=".28" style="stroke-width:20"><use href="#in"/><use href="#cpu"/><use href="#port"/><use href="#gpu"/></g>
+<g class="pulse" stroke="#fff"><use href="#in"/><use href="#cpu"/><use href="#port"/><use href="#gpu"/></g>
+<circle class="breathe" cx="640" cy="508" r="190" fill="url(#ga)"/>
+<circle cx="640" cy="508" r="92" fill="url(#core)"/><circle cx="640" cy="508" r="106" fill="none" stroke="#ffd98a" stroke-opacity=".4" stroke-width="5"/>
+<text x="640" y="525" text-anchor="middle" class="mono" font-size="54" font-weight="800" style="fill:#1b0d00">omc</text>
+<g class="l" text-anchor="end"><text class="gold" x="252" y="224">Omega</text><text x="252" y="277">C</text><text x="252" y="330">Python</text><text x="252" y="384">Rust</text><text x="252" y="437">Go</text><text x="252" y="491">Zig</text><text x="252" y="544">JavaScript</text><text x="252" y="598">CUDA</text><text x="252" y="651">Lean</text><text x="252" y="705">F#</text><text x="252" y="758">C#</text><text x="252" y="812">Dew</text></g>
+<g class="k"><g><text class="mono cyan" x="1086" y="211">a64linux</text><text class="mono cyan" x="1086" y="245">x86linux</text><text class="mono cyan" x="1086" y="279">a64macos</text><text class="mono cyan" x="1086" y="313">a64efi</text><text class="mono cyan" x="1086" y="347">x86efi</text><text class="mono cyan" x="1086" y="381">rv64</text><text class="mono cyan" x="1086" y="415">tile-a64</text></g><g><text class="mono violet" x="1086" y="449">wasm</text><text class="mono violet" x="1086" y="483">wgsl</text><text class="mono violet" x="1086" y="517">spirv</text><text class="mono violet" x="1086" y="551">stablehlo</text><text class="mono violet" x="1086" y="585">nki</text><text class="mono violet" x="1086" y="619">cil</text></g><g><text class="mono gold" x="1086" y="653">sm121</text><text class="mono gold" x="1086" y="687">sm103</text><text class="mono gold" x="1086" y="721">sm90</text><text class="mono gold" x="1086" y="755">gfx942</text><text class="mono gold" x="1086" y="789">gfx1201</text><text class="mono gold" x="1086" y="823">intel-xe</text></g></g>
+<g><text class="r" x="1250" y="211">Linux, Arm</text><text class="r" x="1250" y="245">Linux, x86-64</text><text class="r" x="1250" y="279">macOS, Apple silicon</text><text class="r" x="1250" y="313">UEFI, Arm</text><text class="r" x="1250" y="347">UEFI, x86-64</text><text class="r" x="1250" y="381">RISC-V</text><text class="r" x="1250" y="415">Arm NEON tiles</text><text class="r" x="1250" y="449">WebAssembly</text><text class="r" x="1250" y="483">WebGPU</text><text class="r" x="1250" y="517">Vulkan, OpenCL</text><text class="r" x="1250" y="551">OpenXLA</text><text class="r" x="1250" y="585">AWS Neuron</text><text class="r" x="1250" y="619">.NET</text><text class="r" x="1250" y="653">NVIDIA GB10</text><text class="r" x="1250" y="687">NVIDIA B300</text><text class="r" x="1250" y="721">NVIDIA H100, H200</text><text class="r" x="1250" y="755">AMD MI300X, MI325X</text><text class="r" x="1250" y="789">AMD RDNA 4</text><text class="r" x="1250" y="823">Intel Xe2, Xe3</text></g>
+<text x="72" y="872" class="note" font-size="24">Omega 2.1.2. Other languages are bounded subsets, and supported pairs vary by target.</text>
+</svg>

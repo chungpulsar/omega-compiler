@@ -39,6 +39,9 @@ program exit status 0.
 
 ## Bootstrap chain
 
+The [illustrated guide](figures/README.md) maps the seed bytes, records the
+build stages and explains the target, app and semantic ID figures.
+
 The seeded compiler grows from a small machine-code seed through hex, assembly,
 and the intermediate compiler (`seed0 -> hex1 -> asm2 -> om4 -> omc`). A
 self-rebuild fixpoint compares stage-2 and stage-3 compiler outputs for

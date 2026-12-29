@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900" role="img" aria-labelledby="t d">
+<title id="t">132 names in Omega’s app catalog</title>
+<desc id="d">Dot chart of 132 app names, including aliases: 28 GPU and model tools, 17 Aienux system, 17 AienOS, 14 droids and mesh, 14 infrastructure and proofs, 11 privacy, 10 agent tools, 8 compilers and bridges, 7 network edge, 6 memory and archives.</desc>
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Copyright (c) 2026 Drake Stapleton <drake@aienos.com> -->
+<style>
+svg{--gold:#ffc24d;--cyan:#39e0ff;--violet:#b28bff;--ink:#ffffff;--soft:#b9c3dc;--line:#26304d}
+text{font-family:Inter,system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;fill:var(--ink)}
+.mono{font-family:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.soft{fill:var(--soft)}.gold{fill:var(--gold)}.cyan{fill:var(--cyan)}.violet{fill:var(--violet)}
+.title{font-size:84px;font-weight:800;letter-spacing:-2.5px}
+.note{font-size:26px;fill:var(--soft)}
+.sweep{animation:sweep 4s linear infinite;animation-delay:calc(-1.2s - var(--t,0s))}
+@keyframes sweep{from{transform:translateX(-700px)}to{transform:translateX(1900px)}}
+@keyframes flow{from{stroke-dashoffset:100}to{stroke-dashoffset:0}}
+@keyframes breathe{0%,100%{opacity:.65}50%{opacity:1}}
+.breathe{animation:breathe 4s ease-in-out infinite;animation-delay:calc(-1s - var(--t,0s))}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}.sweep,.scan,.pulse{display:none}}
+</style>
+<defs>
+<radialGradient id="ga"><stop offset="0" stop-color="#ff9d2e" stop-opacity=".42"/><stop offset="1" stop-color="#ff9d2e" stop-opacity="0"/></radialGradient>
+<radialGradient id="gb"><stop offset="0" stop-color="#2b7bff" stop-opacity=".45"/><stop offset="1" stop-color="#2b7bff" stop-opacity="0"/></radialGradient>
+<radialGradient id="gc"><stop offset="0" stop-color="#8a4dff" stop-opacity=".42"/><stop offset="1" stop-color="#8a4dff" stop-opacity="0"/></radialGradient>
+<linearGradient id="hot" x1="0" x2="1"><stop offset="0" stop-color="#39e0ff"/><stop offset=".6" stop-color="#b28bff"/><stop offset="1" stop-color="#ffc24d"/></linearGradient>
+<linearGradient id="band" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".6" stop-color="#fff" stop-opacity=".62"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<filter id="bloom" x="-30%" y="-60%" width="160%" height="220%"><feGaussianBlur stdDeviation="22"/></filter>
+</defs>
+<style>.n{font-size:32px;font-weight:600}.v{font-size:34px;font-weight:800}</style>
+<defs>
+<radialGradient id="dg"><stop offset="0" stop-color="#fff"/><stop offset=".3" stop-color="#ffd98a"/><stop offset=".6" stop-color="#ffb02e"/><stop offset=".66" stop-color="#ffb02e" stop-opacity=".45"/><stop offset="1" stop-color="#ffb02e" stop-opacity="0"/></radialGradient>
+<radialGradient id="dc"><stop offset="0" stop-color="#fff"/><stop offset=".3" stop-color="#a8f2ff"/><stop offset=".6" stop-color="#39e0ff"/><stop offset=".66" stop-color="#39e0ff" stop-opacity=".45"/><stop offset="1" stop-color="#39e0ff" stop-opacity="0"/></radialGradient>
+<radialGradient id="dv"><stop offset="0" stop-color="#fff"/><stop offset=".3" stop-color="#dccbff"/><stop offset=".6" stop-color="#b28bff"/><stop offset=".66" stop-color="#b28bff" stop-opacity=".45"/><stop offset="1" stop-color="#b28bff" stop-opacity="0"/></radialGradient>
+<pattern id="pg" x="0" y="0" width="30" height="58" patternUnits="userSpaceOnUse"><circle cx="15" cy="29" r="15" fill="url(#dg)"/></pattern>
+<pattern id="pc" x="0" y="0" width="30" height="58" patternUnits="userSpaceOnUse"><circle cx="15" cy="29" r="15" fill="url(#dc)"/></pattern>
+<pattern id="pv" x="0" y="0" width="30" height="58" patternUnits="userSpaceOnUse"><circle cx="15" cy="29" r="15" fill="url(#dv)"/></pattern>
+</defs>
+<rect width="1600" height="900" rx="28" fill="#04050c"/>
+<ellipse cx="1120" cy="330" rx="640" ry="380" fill="url(#ga)"/>
+<ellipse cx="860" cy="760" rx="640" ry="330" fill="url(#gb)"/>
+<ellipse cx="160" cy="420" rx="480" ry="420" fill="url(#gc)"/>
+<g class="breathe" filter="url(#bloom)"><text x="72" y="138" class="title" style="fill:url(#hot)">132 names in Omega’s app catalog.</text></g>
+<text x="72" y="138" class="title" style="fill:url(#hot)">132 names in Omega’s app catalog.</text>
+<defs><mask id="dotm" maskUnits="userSpaceOnUse" x="0" y="0" width="1600" height="900"><use href="#dots"/></mask></defs><g><g id="dots" transform="translate(570 222)">
+<rect y="0" width="840" height="58" fill="url(#pg)"/><rect y="58" width="510" height="58" fill="url(#pc)"/><rect y="116" width="510" height="58" fill="url(#pv)"/><rect y="174" width="420" height="58" fill="url(#pg)"/><rect y="232" width="420" height="58" fill="url(#pc)"/><rect y="290" width="330" height="58" fill="url(#pv)"/><rect y="348" width="300" height="58" fill="url(#pg)"/><rect y="406" width="240" height="58" fill="url(#pc)"/><rect y="464" width="210" height="58" fill="url(#pv)"/><rect y="522" width="180" height="58" fill="url(#pg)"/>
+</g><g mask="url(#dotm)"><g class="sweep"><rect x="-200" y="200" width="420" height="620" fill="url(#band)"/></g></g></g>
+<g class="n" text-anchor="end"><text x="540" y="262">GPU and model tools</text><text x="540" y="320">Aienux system</text><text x="540" y="378">AienOS</text><text x="540" y="436">Droids and mesh</text><text x="540" y="494">Infrastructure and proofs</text><text x="540" y="552">Privacy</text><text x="540" y="610">Agent tools and checks</text><text x="540" y="668">Compilers and bridges</text><text x="540" y="726">Network edge</text><text x="540" y="784">Memory and archives</text></g>
+<g class="v"><text class="mono" x="1428" y="263">28</text><text class="mono" x="1098" y="321">17</text><text class="mono" x="1098" y="379">17</text><text class="mono" x="1008" y="437">14</text><text class="mono" x="1008" y="495">14</text><text class="mono" x="918" y="553">11</text><text class="mono" x="888" y="611">10</text><text class="mono" x="828" y="669">8</text><text class="mono" x="798" y="727">7</text><text class="mono" x="768" y="785">6</text></g>
+<text x="72" y="862" class="note">One dot per name, including aliases. Run omc --build-app list in Omega 2.1.2.</text>
+</svg>

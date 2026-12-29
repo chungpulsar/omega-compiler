@@ -1,0 +1,95 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note seedmap: read the binary from seed/rung0/load0.sh, write the SVG cells on stdout
+note each square is one byte, in file order, 24 per row; more set bits make a brighter square
+note exit 3: input size differs from 408; exit 90: read or write error
+om2
+global raw uchar 409
+global obuf uchar 32768
+global used ulong 1
+text cell_a "<rect class='"
+text cell_b "' x='"
+text cell_c "' y='"
+text cell_d "' width='24' height='24' rx='5'/>\n"
+text region "hpc"
+
+fn puts t view uchar * to void
+n = get used 0
+for i ulong len t bound 64
+put obuf add n i get t i
+end
+put used 0 add n len t
+end
+fn putc c uchar to void
+n = get used 0
+put obuf n c
+put used 0 add n 1
+end
+note values here stay below 1000
+fn putn v ulong to void
+if ge v 100
+putc uchar add 48 div v 100
+end
+if ge v 10
+putc uchar add 48 rem div v 10 10
+end
+putc uchar add 48 rem v 10
+end
+
+fn ones b uchar to ulong
+s = ulong 0
+v = ulong b
+for i ulong 8
+s = add s and shr v i 1
+end
+ret s
+end
+
+note Read one extra byte to distinguish an exact seed from a longer input.
+fn load to void
+n = ulong 0
+while lt n len raw bound 409
+k = read 0 raw n sub len raw n
+if lt k 0
+exit 90
+end
+if eq k 0
+break
+end
+n = add n ulong k
+end
+if ne n 408
+exit 3
+end
+end
+
+fn main to int
+load
+for i ulong 408
+part_of = ulong 2
+if lt i 120
+part_of = 1
+end
+if lt i 64
+part_of = 0
+end
+puts cell_a
+putc get region part_of
+putn ones get raw i
+puts cell_b
+putn mul rem i 24 32
+puts cell_c
+putn mul div i 24 32
+puts cell_d
+end
+n = get used 0
+p = ulong 0
+while lt p n bound 32768
+k = write 1 obuf p sub n p
+if le k 0
+exit 90
+end
+p = add p ulong k
+end
+ret 0
+end

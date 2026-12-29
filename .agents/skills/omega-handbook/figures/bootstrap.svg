@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900" role="img" aria-labelledby="t d">
+<title id="t">From 408 bytes to a full compiler in 5.5 seconds</title>
+<desc id="d">Size of each bootstrap stage on a log scale: seed0 408 bytes, hex1 776, asm2 2,464, om4 16,200, omc 13,811,944.</desc>
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Copyright (c) 2026 Drake Stapleton <drake@aienos.com> -->
+<style>
+svg{--gold:#ffc24d;--cyan:#39e0ff;--violet:#b28bff;--ink:#ffffff;--soft:#b9c3dc;--line:#26304d}
+text{font-family:Inter,system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;fill:var(--ink)}
+.mono{font-family:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.soft{fill:var(--soft)}.gold{fill:var(--gold)}.cyan{fill:var(--cyan)}.violet{fill:var(--violet)}
+.title{font-size:84px;font-weight:800;letter-spacing:-2.5px}
+.note{font-size:26px;fill:var(--soft)}
+.sweep{animation:sweep 4s linear infinite;animation-delay:calc(-1.2s - var(--t,0s))}
+@keyframes sweep{from{transform:translateX(-700px)}to{transform:translateX(1900px)}}
+@keyframes flow{from{stroke-dashoffset:100}to{stroke-dashoffset:0}}
+@keyframes breathe{0%,100%{opacity:.65}50%{opacity:1}}
+.breathe{animation:breathe 4s ease-in-out infinite;animation-delay:calc(-1s - var(--t,0s))}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}.sweep,.scan,.pulse{display:none}}
+</style>
+<defs>
+<radialGradient id="ga"><stop offset="0" stop-color="#ff9d2e" stop-opacity=".42"/><stop offset="1" stop-color="#ff9d2e" stop-opacity="0"/></radialGradient>
+<radialGradient id="gb"><stop offset="0" stop-color="#2b7bff" stop-opacity=".45"/><stop offset="1" stop-color="#2b7bff" stop-opacity="0"/></radialGradient>
+<radialGradient id="gc"><stop offset="0" stop-color="#8a4dff" stop-opacity=".42"/><stop offset="1" stop-color="#8a4dff" stop-opacity="0"/></radialGradient>
+<linearGradient id="hot" x1="0" x2="1"><stop offset="0" stop-color="#39e0ff"/><stop offset=".5" stop-color="#b28bff"/><stop offset="1" stop-color="#ffc24d"/></linearGradient>
+<linearGradient id="band" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".62"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<filter id="bloom" x="-30%" y="-60%" width="160%" height="220%"><feGaussianBlur stdDeviation="22"/></filter>
+</defs>
+<style>
+.beam{stroke-width:16;stroke-linecap:round}.halo{stroke-width:44;stroke-linecap:round;opacity:.17}
+.pulse{stroke:#fff;stroke-width:8;stroke-linecap:round;stroke-dasharray:7 93;animation:flow 2s linear infinite;animation-delay:calc(var(--d,0)*.25s - 2s - var(--t,0s))}
+.pg{stroke-width:24;stroke-opacity:.35}
+.name{font-size:36px;font-weight:700}.val{font-size:38px;font-weight:700}
+</style>
+<rect width="1600" height="900" rx="28" fill="#04050c"/>
+<ellipse cx="1240" cy="740" rx="700" ry="420" fill="url(#ga)"/>
+<ellipse cx="240" cy="380" rx="620" ry="420" fill="url(#gb)"/>
+<g class="breathe" filter="url(#bloom)"><text x="72" y="138" class="title" style="fill:url(#hot)">408 bytes to 13.8 MB</text></g>
+<text x="72" y="138" class="title" style="fill:url(#hot)">408 bytes to 13.8 MB</text>
+<text x="72" y="224" font-size="56" font-weight="700" letter-spacing="-1">in 5.5 seconds, from a seed you can read.</text>
+<g stroke="#26304d" stroke-width="2"><path d="M330 300V790M500 300V790M670 300V790M840 300V790M1010 300V790M1180 300V790"/></g>
+<g class="mono soft" font-size="24" text-anchor="middle"><text class="soft mono" x="330" y="824">100 B</text><text class="soft mono" x="500" y="824">1 KB</text><text class="soft mono" x="670" y="824">10 KB</text><text class="soft mono" x="840" y="824">100 KB</text><text class="soft mono" x="1010" y="824">1 MB</text><text class="soft mono" x="1180" y="824">10 MB</text></g>
+<g fill="none">
+<g stroke="#39e0ff"><path class="halo" d="M330 350H434"/><path class="beam" d="M330 350H434"/></g>
+<g stroke="#6fbaff"><path class="halo" d="M330 448H481"/><path class="beam" d="M330 448H481"/></g>
+<g stroke="#b28bff"><path class="halo" d="M330 546H567"/><path class="beam" d="M330 546H567"/></g>
+<g stroke="#ff8fc7"><path class="halo" d="M330 644H706"/><path class="beam" d="M330 644H706"/></g>
+<g stroke="#ffc24d"><path class="halo" d="M330 742H1204"/><path class="beam" d="M330 742H1204"/></g>
+<path class="pulse pg" pathLength="100" style="--d:0" d="M330 350H434"/><path class="pulse pg" pathLength="100" style="--d:1" d="M330 448H481"/><path class="pulse pg" pathLength="100" style="--d:2" d="M330 546H567"/><path class="pulse pg" pathLength="100" style="--d:3" d="M330 644H706"/><path class="pulse pg" pathLength="100" style="--d:4" d="M330 742H1204"/>
+<path class="pulse" pathLength="100" style="--d:0" d="M330 350H434"/><path class="pulse" pathLength="100" style="--d:1" d="M330 448H481"/><path class="pulse" pathLength="100" style="--d:2" d="M330 546H567"/><path class="pulse" pathLength="100" style="--d:3" d="M330 644H706"/><path class="pulse" pathLength="100" style="--d:4" d="M330 742H1204"/>
+</g>
+<g fill="#fff"><circle cx="434" cy="350" r="13"/><circle cx="481" cy="448" r="13"/><circle cx="567" cy="546" r="13"/><circle cx="706" cy="644" r="13"/><circle cx="1204" cy="742" r="13"/></g>
+<g class="name" text-anchor="end"><text class="mono" x="290" y="362">seed0</text><text class="mono" x="290" y="460">hex1</text><text class="mono" x="290" y="558">asm2</text><text class="mono" x="290" y="656">om4</text><text class="mono" x="290" y="754">omc</text></g>
+<g class="val"><text class="mono" x="470" y="363">408</text><text class="mono" x="517" y="461">776</text><text class="mono" x="603" y="559">2,464</text><text class="mono" x="742" y="657">16,200</text><text class="mono gold" x="1240" y="755">13,811,944</text></g>
+<text x="72" y="872" class="note" font-size="24">Bytes, log scale. Omega 2.1.2 cold bootstrap on DGX Spark, median of 5 runs, 2026-12-29 UTC.</text>
+</svg>

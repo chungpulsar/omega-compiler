@@ -1,8 +1,20 @@
-# omega-compiler
+# Omega compiler
 
-`omc` is a self-contained, MIT-licensed compiler that builds itself from a 408-byte AArch64 seed (or a 328-byte x86-64 seed) using only POSIX `sh` and `printf`. It is built for quiet technical independence: one small, readable toolchain you can inspect from first byte to final binary and carry forward on your own hardware.
+[![Omega compiler: 408 squares show the AArch64 seed in file order. The ELF header takes 64 bytes, the program header 56 and the code 288.](.agents/skills/omega-handbook/figures/header.svg)](seed/rung0/seed0.hex)
 
-`omc` compiles Omega source, along with bounded fail-closed subsets of several common source syntaxes, directly to native CPU executables, WebAssembly, SPIR-V, WGSL, and GPU machine code. Each platform ships as a single executable with embedded target tables, an SM121 disassembler and binary inspector, a read-only hardware probe (`--gpu-doctor`), and built-in tools (`--build-app`).
+**[Get the compiler](#quick-start)** · [Build from source](#cold-bootstrap-from-source) · [Targets](#supported-front-ends-and-targets) · [Built-in tools](#built-in-tools-and-applications) · [Documentation](#documentation)
+
+Every square above is a byte of the [handwritten Linux AArch64 seed](seed/rung0/seed0.hex). The first four read `7f 45 4c 46`, the signature of an ELF file. The gold squares hold the 72 instructions that read the next stage of the build.
+
+`omc` compiles Omega source into native executables, WebAssembly, shader code and GPU instructions. You can build the compiler itself from the source in this repo, starting with that 408-byte seed or the [328-byte x86-64 seed](seed/substrate/m2_multi_isa/seed0_x86_64.hex).
+
+| Inside Omega 2.1.2 | Explore |
+| --- | --- |
+| **[19 targets](#supported-front-ends-and-targets)** | Choose an output with `--target`. |
+| **[11 language definitions](#source-modes)** | Inspect the built-in syntax table with `--print-langs`. |
+| **[132 app names](#built-in-tools-and-applications)** | Browse the catalog with `--build-app list`. |
+
+[How the figures were made](.agents/skills/omega-handbook/figures/README.md) · [Hardware results](#hardware-verification-scope) · [MIT license](#license)
 
 ## Coding with an AI assistant
 
@@ -12,11 +24,20 @@ Start by [refreshing the harness and compiler](#refresh-the-omega-harness-and-co
 
 ## Quick Start
 
+| Your machine | Download | Native target |
+| --- | --- | --- |
+| Linux ARM64 | `omc-linux-arm64` | `a64linux` |
+| Linux x86-64 or WSL 2 | `omc-linux-x86_64` | `x86linux` |
+| Apple silicon | `omc-macos-arm64` | `a64macos` |
+
 ### Refresh the Omega harness and compiler
 
 For each new Omega task, check the [current release](https://omegese.com/CURRENT.tsv) and [published checksums](https://omegese.com/SHA256SUMS.txt) first. The [downloads page](https://omegese.com/downloads/) provides the native compiler, coding skills and setup instructions. This checkout and a GitHub release can predate the published binaries.
 
-The commands below stage a verified toolchain in a fresh directory. They use `curl`, `unzip` and either `sha256sum` or `shasum`. They leave existing installations and project edits intact.
+<details>
+<summary><strong>Download and verify the compiler and guides</strong> · Linux, WSL 2 or macOS</summary>
+
+These commands stage a verified toolchain in a fresh directory. They use `curl`, `unzip` and either `sha256sum` or `shasum`. They leave existing installations and project edits intact.
 
 ```sh
 set -eu
@@ -59,9 +80,11 @@ printf 'Compiler %s\nSkills %s\n' "$OMC" "$PWD/omega-skills"
 
 Read `omega-skills/omega-language/SKILL.md`, the relevant refreshed guides and `prompt.txt`. Use `spec.md` for language details. This refresh applies to the current task. For persistent discovery, follow the [skill installation instructions](.agents/skills/README.md). If your project uses a managed harness, run its refresh and verify the resulting files instead of overwriting it.
 
+</details>
+
 ### Cold bootstrap from source
 
-To reproduce the source in a particular checkout, start in its repository root on Linux ARM64 or x86-64. A fresh clone contains no prebuilt binaries under `seed/out/`. The bootstrap uses POSIX `sh` and `printf`.
+From the repository root on Linux ARM64 or x86-64, run the [bootstrap script](seed/omega-from-seed.sh). It starts by decoding the handwritten seed and builds `seed/out/omc` on ARM64 or `seed/out/omc-x86_64` on x86-64.
 
 ```sh
 sh seed/omega-from-seed.sh
@@ -74,6 +97,8 @@ sh seed/build-hosts.sh
 ```
 
 ### Compile and run a minimal program
+
+From the directory containing the downloaded `omc`, choose your host below. The program returns `7`, so the shell should print `exit=7`. For a source build, substitute the path to your host binary for `./omc`.
 
 ```sh
 # Linux AArch64
@@ -88,32 +113,53 @@ printf 'target a64macos\nfn main to int\nret 7\nend\n' | ./omc --out seven && co
 
 ---
 
-## Bootstrap Chain
+## Bootstrap chain
 
-`sh seed/omega-from-seed.sh` builds the self-hosted compiler through four minimal stages (`seed/rung0/load0.sh`) and verifies a bit-exact fixpoint:
+[![The AArch64 compiler build took a median of 5.458 seconds across five runs on DGX Spark. The final binary was 13,811,944 bytes.](.agents/skills/omega-handbook/figures/bootstrap.svg)](.agents/skills/omega-handbook/figures/README.md#bootstrap)
 
-- **Linux AArch64:** `seed/rung0/seed0.hex` (408 bytes) -> `hex1` (776 bytes) -> `asm2` (2,464 bytes) -> `om4` (16,200 bytes) -> `omc` fixpoint -> `seed/out/omc`.
-- **Linux x86-64:** `seed/substrate/m2_multi_isa/seed0_x86_64.hex` (328 bytes) -> `hex1_x86_64` (888 bytes) -> `asm2_x86_64` (2,134 bytes) -> `om4_x86_64` (15,950 bytes) -> `stage2 == stage3` fixpoint -> `uni_stage1 == uni_stage2` fixpoint -> `seed/out/omc-x86_64`.
+Each stage reads the source for the next one. By the time `omc` can build itself, the script can compare successive builds byte for byte. A match is the **fixpoint**.
 
-For published host binaries, resolve the current sizes and hashes from [CURRENT.tsv](https://omegese.com/CURRENT.tsv). For local builds, record the source revision and actual compiler digest.
+| Stage | AArch64 bytes | x86-64 bytes | What it reads |
+| --- | ---: | ---: | --- |
+| `seed0` | [408](seed/rung0/seed0.hex) | [328](seed/substrate/m2_multi_isa/seed0_x86_64.hex) | Hex words |
+| `hex1` | [776](seed/rung1/hex1.hex) | [888](seed/x86_64/hex1_x86_64.hex) | Hex with labels |
+| `asm2` | [2,464](seed/rung2/asm2.hex1) | [2,134](seed/x86_64/asm2_x86_64.hex1) | Assembly |
+| `om4` | [16,200](seed/rung4/om4.s) | [15,950](seed/x86_64/om4_x86_64.s) | [Compiler source](seed/omc/omc.om) |
+
+**Verified on 2026-12-29 (UTC)** · [Five Linux AArch64 builds, sizes and checksums](.agents/skills/omega-handbook/figures/README.md#bootstrap). The [x86-64 reference sizes](seed/challenge/expected-x86_64-v2.0.0.txt) come from the earlier seed challenge. For the currently published downloads, check [CURRENT.tsv](https://omegese.com/CURRENT.tsv).
 
 ---
 
-## Supported Front Ends and Targets
+## Supported front ends and targets
 
-`omc` accepts 20 built-in `--mode` values (8 external language subsets + 12 internal Omega/IR modes) plus runtime `--lang-spec <spec.tsv>`, and 17 `--target` backends (`--print-langs`, `--print-chips`).
+[![Omega 2.1.2 routes Omega and selected language subsets through omc to seven native and firmware targets, six portable and ML targets and six GPU targets.](.agents/skills/omega-handbook/figures/targets.svg)](.agents/skills/omega-handbook/figures/README.md#compiler-catalogs)
 
-| Category | Modes / Targets | Notes |
-| --- | --- | --- |
-| **External language subsets (8 + `--lang-spec`)** | `--mode c`, `python`, `rust`, `go`, `zig`, `js`, `cuda`, `lean`; plus `--lang-spec <spec.tsv>` (e.g. `lua.lang.tsv`, `swift.lang.tsv`) | Bounded subsets lowered to canonical `OSC1IR` and `SEMANTIC_ID`. Unsupported constructs fail closed with a nonzero exit and source diagnostic. |
-| **Omega & IR modes (12)** | `auto`, `om1`, `om2`, `omi`, `om-mod`, `oir`, `oxir`, `tile`, `om3`, `om4`, `lang-strand`, `mlir` | Native Omega language, IR, module, and dialect pipelines. |
-| **CPU & UEFI targets (7)** | `a64linux`, `x86linux`, `a64macos`, `a64efi`, `x86efi`, `rv64`, `tile-a64` | Static ELF64, Mach-O (requires ad-hoc `codesign` on macOS), PE/COFF UEFI, RISC-V 64 ELF64, AArch64 NEON. |
-| **GPU targets (5)** | `sm121` (GB10), `sm103` (B300), `sm90` (H100/H200), `gfx942` (MI300X/MI325X), `intel-xe` (Xe2/Xe3) | Direct 128-bit SASS / `--cubin` emission, AMD HSA/KFD, Intel Xe EU. See hardware verification scope below. |
-| **Portable & ML targets (5)** | `wasm`, `wgsl`, `spirv`, `stablehlo`, `nki` | WebAssembly MVP, WebGPU WGSL, SPIR-V, StableHLO MLIR, NKI. |
+Choose the input with `--mode` and the output with `--target`. The map shows the compiler's vocabulary. Valid input and output combinations depend on the operation. See [hardware verification](#hardware-verification-scope) for execution results.
 
-### Inline semantic-ID check (works from any directory)
+| Output | `--target` values |
+| --- | --- |
+| Linux and macOS | `a64linux` `x86linux` `rv64` `a64macos` |
+| UEFI and Arm NEON tiles | `a64efi` `x86efi` `tile-a64` |
+| Web, shader and .NET | `wasm` `wgsl` `spirv` `cil` |
+| Machine learning | `stablehlo` `nki` |
+| NVIDIA | `sm121` `sm103` `sm90` |
+| AMD and Intel | `gfx942` `gfx1201` `intel-xe` |
 
-Semantically equivalent functions across the supported unsigned 64-bit integer subsets lower to the same canonical IR and SHA-256 `SEMANTIC_ID` (languages with different arithmetic semantics, such as signed Python `int` or IEEE-754 JavaScript `Number`, produce distinct IDs):
+### Source modes
+
+| Input | Names |
+| --- | --- |
+| Omega and modules | `auto` `om1` `om2` `omi` `om-mod` |
+| IR and dialects | `oir` `oxir` `tile` `om3` `om4` `lang-strand` `mlir` |
+| Syntax tables from `--print-langs` | `c` `python` `rust` `go` `zig` `js` `cuda` `lean` `fsharp` `csharp` `dew` |
+
+Use `--lang-spec` with a table such as [Lua](examples/uncol/lua.lang.tsv) or [Swift](examples/uncol/swift.lang.tsv). `--print-chips` lists chip descriptions. Source modes cover bounded subsets and report unsupported constructs with a diagnostic.
+
+### One function in three languages
+
+[![C, Rust and Go each add two to an unsigned 64-bit argument. The three paths converge on the same semantic ID.](.agents/skills/omega-handbook/figures/meaning.svg)](.agents/skills/omega-handbook/figures/README.md#semantic-id)
+
+All three functions below add two to an unsigned 64-bit input. `omc` lowers them to the same intermediate representation, then hashes it. Run these commands from the directory containing `omc`:
 
 ```sh
 printf '#include <stdint.h>\nuint64_t add2(uint64_t a) { return a + 2; }\n' | ./omc --mode c --sem-id
@@ -121,24 +167,20 @@ printf 'fn add2(a: u64) -> u64 { return a + 2; }\n' | ./omc --mode rust --sem-id
 printf 'func add2(a uint64) uint64 { return a + 2 }\n' | ./omc --mode go --sem-id
 ```
 
-Compare the three reported `SEMANTIC_ID` values. They should agree for these inputs.
+All three return `227c8f852b8b2ff085a942568fa64e2df296972564a87b9480e3f4e77fb0b4ec` in Omega 2.1.2. Change the Rust expression to `a + 3` and [the ID changes](.agents/skills/omega-handbook/figures/README.md#semantic-id).
 
 ---
 
-## GPU Codegen and NVIDIA DGX Spark Driver
+## GPU codegen and NVIDIA DGX Spark driver
 
 On NVIDIA DGX Spark (Blackwell GB10, `sm_121`), `omc` compiles host CPU code, 128-bit SM121 SASS, static hazard/latency checks, and GPU submission logic directly into a single static ELF binary.
 
-```text
-Single .om / .cu source
-        |
-        v
-   omc
-   |-- SM121 SASS emitter + address-WAR & latency checks
-   |-- --disasm sm121 [--pairs] / --cubin / --inspect-cubin
-   |-- Mode A (driver spark): NVRM/UVM ioctls -> GSP -> 48-SM GB10 (stock Ubuntu, no reboot)
-   +-- Mode B (--build-app spark-vfio-*): opt-in VFIO + ARM SMMUv3 -> GSP-RM (in-memory initrd IORT)
-```
+| Task | Interface | Scope |
+| --- | --- | --- |
+| Inspect machine code | `--disasm`, `--inspect-cubin` | Offline |
+| Inspect hardware | `--gpu-doctor` | Read-only probe |
+| Submit through the Linux driver | `driver spark` | Mode A, NVRM/UVM |
+| Use direct device access | [VFIO tools](gpu/spark/vfio/README.md) | Mode B, opt-in SMMUv3 and in-memory IORT patch |
 
 ### Offline SASS emission and disassembly (all 3 host platforms)
 
@@ -178,9 +220,14 @@ Compile with `OMC_DIAGNOSTICS=1 ./omc --out mxfp4_spark < mxfp4_spark.om`. See [
 
 ---
 
-## Built-in Tools and Applications (`--build-app`)
+## Built-in tools and applications
 
-`omc --build-app <name>` compiles 34 embedded utilities directly from the compiler binary with no external source files required (`./omc --build-app list`):
+[![Each dot is one of the 132 names listed by omc --build-app list, grouped by purpose. GPU and model tools form the largest group with 28.](.agents/skills/omega-handbook/figures/apps.svg)](.agents/skills/omega-handbook/figures/README.md#app-groups)
+
+Use `./omc --build-app list` to browse the catalog and `./omc --build-app <name>` to build a tool. The dots count [catalog names, including aliases](.agents/skills/omega-handbook/figures/README.md#app-groups). Some apps require a specific host, device or model weights.
+
+<details>
+<summary><strong>Selected driver, media and developer tools</strong></summary>
 
 | Category | Apps | Description |
 | --- | --- | --- |
@@ -190,12 +237,14 @@ Compile with `OMC_DIAGNOSTICS=1 ./omc --out mxfp4_spark < mxfp4_spark.om`. See [
 | **CUDA `.so` Emitters (4)** | `libcuda-emit`, `libcudart-emit`, `libcublas-emit`, `libcublaslt-emit` | AArch64 `ET_DYN` shared-library emitters for CUDA 13.0 Driver, Runtime, cuBLAS, and cuBLASLt entry points. |
 | **C / FFI Bridges (3)** | `bridge-shlib`, `bridge-native`, `bridge-toc` | Bidirectional ELF64 `.so` linker, C/Python/Rust/Zig/Go FFI generator, and bounded `.om` -> C/Python emitter. |
 | **GPU Dev Tools (4)** | `gpu-prof`, `gpu-omtrace`, `gpu-tilelab`, `gpu-dagsim` | Roofline stamp profiler, Chrome/OTLP trace tool, schedule replay, and DAG simulator. |
-| **Multi-Vendor & SPIR-V (7)** | `amd-kfd-launch`, `amd-serve`, `intel-xe-launch`, `intel-xe3-launch`, `spirv-val`, `spirv-run`, `multi-vendor-qual` | AMD `/dev/kfd` (`gfx942`), Intel `drm/xe` (`Xe2`/`Xe3`), and SPIR-V validation/OpenCL tools. |
+| **Multi-vendor and SPIR-V (8)** | `amd-rdna`, `amd-kfd-launch`, `amd-serve`, `intel-xe-launch`, `intel-xe3-launch`, `spirv-val`, `spirv-run`, `multi-vendor-qual` | AMD `/dev/kfd`, Intel `drm/xe` and SPIR-V validation and execution tools. |
 | **IR, VM & Morph (4)** | `ommp-morph`, `oxir-check`, `rv64-sim`, `pjrt-x86-emit` | Multi-chip morpher (`--print-chips`), `OXIR01` verifier, RV64IM ELF simulator, and x86-64 PJRT emitter. |
+
+</details>
 
 ---
 
-## Runnable Examples and Verification (Source Checkout)
+## Runnable examples and verification (source checkout)
 
 From an `omega-compiler` git clone or unpacked source archive (after bootstrapping `seed/out/omc*`, or setting `OMC=/path/to/omc`):
 
@@ -219,13 +268,13 @@ sh examples/spark/04_disasm_and_cubin.sh "$OMC"
 "$OMC" --mode python --sem-id < examples/uncol/mix.py
 "$OMC" --lang-spec examples/uncol/swift.lang.tsv --sem-id < examples/uncol/mix.swift
 "$OMC" --mode cuda --target sm121 --cubin --out /tmp/vecadd.cubin < examples/uncol/vecadd.cu
-"$OMC" --mode lean --emit-evp --out /tmp/ident.evp < examples/uncol/ident.lean
+"$OMC" --mode lean --emit-evp --out /tmp/ident.evp < examples/uncol/ident.lean  # Translation only; no Lean proof is checked.
 ```
 
 ### Full release gate
 
 ```sh
-# Offline host gate (front ends, targets, 34 embedded apps, negative controls)
+# Offline host gate (front ends, targets, app catalog, negative controls)
 bash seed/omc/gate-release-strict.sh \
   --repo-root . \
   --omc ./seed/out/omc \
@@ -239,7 +288,9 @@ bash seed/omc/gate-release-strict.sh --repo-root . --omc ./seed/out/omc --gb10 -
 
 ---
 
-## Hardware Verification Scope
+## Hardware verification scope
+
+These are historical results. Each applies to the workload and environment in its row. The [2.1.2 catalog counts](.agents/skills/omega-handbook/figures/README.md#compiler-catalogs) describe a separate host check.
 
 | Workload | Target / Environment | Status | Details |
 | --- | --- | --- | --- |
@@ -254,9 +305,9 @@ bash seed/omc/gate-release-strict.sh --repo-root . --omc ./seed/out/omc --gb10 -
 
 ---
 
-## Scope and Limitations
+## Scope and limitations
 
-- **Bounded source-mode subsets:** `--mode c|python|rust|go|zig|js|cuda|lean` and `--lang-spec` implement a focused, self-contained subset covering scalar integer/float functions, parsed-AST elementwise `__global__` kernels, and bounded equational specifications. Constructs outside this subset are rejected fail-closed with a source diagnostic.
+- **Bounded source modes:** The [source modes](#source-modes) and `--lang-spec` cover selected constructs such as scalar integer and floating-point functions, elementwise `__global__` kernels and bounded equational specifications. Unsupported constructs produce a source diagnostic.
 - **Standalone entry points:** External-mode standalone executables use a uniform integer-returning `main` signature.
 - **Windows:** No native `.exe` compiler is shipped; Windows users run the Linux x86-64 binary inside WSL 2.
 - **Linux-only runtime apps:** GPU driver utilities and ELF64 shared-library tools (`driver spark`, `bridge-shlib`, `amd-kfd-launch`, `intel-xe3-launch`) use Linux syscalls and are rejected on macOS.

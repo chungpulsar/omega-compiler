@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900" role="img" aria-labelledby="t d">
+<title id="t">Three languages, one meaning</title>
+<desc id="d">The same function written in C, Rust and Go produces one identical semantic ID beginning 227c8f85.</desc>
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Copyright (c) 2026 Drake Stapleton <drake@aienos.com> -->
+<style>
+svg{--gold:#ffc24d;--cyan:#39e0ff;--violet:#b28bff;--ink:#ffffff;--soft:#b9c3dc;--line:#26304d}
+text{font-family:Inter,system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;fill:var(--ink)}
+.mono{font-family:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.soft{fill:var(--soft)}.gold{fill:var(--gold)}.cyan{fill:var(--cyan)}.violet{fill:var(--violet)}
+.title{font-size:84px;font-weight:800;letter-spacing:-2.5px}
+.note{font-size:26px;fill:var(--soft)}
+.sweep{animation:sweep 4s linear infinite;animation-delay:calc(-1.2s - var(--t,0s))}
+@keyframes sweep{from{transform:translateX(-700px)}to{transform:translateX(1900px)}}
+@keyframes flow{from{stroke-dashoffset:100}to{stroke-dashoffset:0}}
+@keyframes breathe{0%,100%{opacity:.65}50%{opacity:1}}
+.breathe{animation:breathe 4s ease-in-out infinite;animation-delay:calc(-1s - var(--t,0s))}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}.sweep,.scan,.pulse{display:none}}
+</style>
+<defs>
+<radialGradient id="ga"><stop offset="0" stop-color="#ff9d2e" stop-opacity=".42"/><stop offset="1" stop-color="#ff9d2e" stop-opacity="0"/></radialGradient>
+<radialGradient id="gb"><stop offset="0" stop-color="#2b7bff" stop-opacity=".45"/><stop offset="1" stop-color="#2b7bff" stop-opacity="0"/></radialGradient>
+<radialGradient id="gc"><stop offset="0" stop-color="#8a4dff" stop-opacity=".42"/><stop offset="1" stop-color="#8a4dff" stop-opacity="0"/></radialGradient>
+<linearGradient id="hot" x1="0" x2="1"><stop offset="0" stop-color="#39e0ff"/><stop offset=".5" stop-color="#b28bff"/><stop offset="1" stop-color="#ffc24d"/></linearGradient>
+<linearGradient id="band" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".62"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<filter id="bloom" x="-30%" y="-60%" width="160%" height="220%"><feGaussianBlur stdDeviation="22"/></filter>
+</defs>
+<style>
+.card{fill:#0b1020;stroke-width:3}.code{font-size:26px}
+.wire{fill:none;stroke-width:5}.wh{fill:none;stroke-width:22;opacity:.16}
+.pulse{fill:none;stroke:#fff;stroke-width:9;stroke-linecap:round;stroke-dasharray:7 93;animation:flow 2s linear infinite;animation-delay:calc(-1.1s - var(--t,0s))}
+.pg{stroke-width:24;stroke-opacity:.3}
+.id{font-size:46px;font-weight:700}
+</style>
+<rect width="1600" height="900" rx="28" fill="#04050c"/>
+<ellipse cx="1260" cy="540" rx="580" ry="460" fill="url(#ga)"/>
+<ellipse cx="300" cy="300" rx="640" ry="420" fill="url(#gb)"/>
+<ellipse cx="500" cy="860" rx="620" ry="330" fill="url(#gc)"/>
+<g class="breathe" filter="url(#bloom)"><text x="72" y="146" class="title" style="fill:url(#hot)">Three languages. One meaning.</text></g>
+<text x="72" y="146" class="title" style="fill:url(#hot)">Three languages. One meaning.</text>
+<g>
+<rect class="card" stroke="#39e0ff" x="72" y="236" width="780" height="150" rx="22"/><text x="104" y="288" font-size="30" font-weight="700" class="cyan">C</text><text x="104" y="346" class="mono code">uint64_t add2(uint64_t a) { return a + 2; }</text>
+<rect class="card" stroke="#b28bff" x="72" y="436" width="780" height="150" rx="22"/><text x="104" y="488" font-size="30" font-weight="700" class="violet">Rust</text><text x="104" y="546" class="mono code">fn add2(a: u64) -&gt; u64 { return a + 2; }</text>
+<rect class="card" stroke="#ff8fc7" x="72" y="636" width="780" height="150" rx="22"/><text x="104" y="688" font-size="30" font-weight="700" style="fill:#ff8fc7">Go</text><text x="104" y="746" class="mono code">func add2(a uint64) uint64 { return a + 2 }</text>
+</g>
+<g stroke="#39e0ff"><path class="wh" d="M852 311C960 311 940 511 1040 511"/><path class="wire" d="M852 311C960 311 940 511 1040 511"/></g>
+<g stroke="#b28bff"><path class="wh" d="M852 511H1040"/><path class="wire" d="M852 511H1040"/></g>
+<g stroke="#ff8fc7"><path class="wh" d="M852 711C960 711 940 511 1040 511"/><path class="wire" d="M852 711C960 711 940 511 1040 511"/></g>
+<path class="pulse pg" pathLength="100" d="M852 311C960 311 940 511 1040 511"/><path class="pulse pg" pathLength="100" d="M852 511H1040"/><path class="pulse pg" pathLength="100" d="M852 711C960 711 940 511 1040 511"/>
+<path class="pulse" pathLength="100" d="M852 311C960 311 940 511 1040 511"/><path class="pulse" pathLength="100" d="M852 511H1040"/><path class="pulse" pathLength="100" d="M852 711C960 711 940 511 1040 511"/>
+<rect class="breathe" x="1030" y="306" width="508" height="410" rx="34" fill="none" stroke="#ffc24d" stroke-opacity=".28" stroke-width="22"/>
+<rect x="1040" y="316" width="488" height="390" rx="26" fill="#141007" stroke="#ffc24d" stroke-width="4"/>
+<text x="1284" y="378" text-anchor="middle" class="mono soft" font-size="28">SEMANTIC_ID</text>
+<g class="id" text-anchor="middle"><text class="mono gold" x="1284" y="462">227c8f852b8b2ff0</text><text class="mono gold" x="1284" y="528">85a942568fa64e2d</text><text class="mono gold" x="1284" y="594">f296972564a87b94</text><text class="mono gold" x="1284" y="660">80e3f4e77fb0b4ec</text></g>
+<text x="72" y="858" class="note">Omega 2.1.2 · omc --sem-id returned the same 64 digits for all three functions.</text>
+</svg>
