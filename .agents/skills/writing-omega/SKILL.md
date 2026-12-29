@@ -1,18 +1,19 @@
 ---
 name: writing-omega
-description: Write and refactor Omegese programs with prefix expressions, typed functions, loops, arrays, byte I/O and explicit conversions. Use for concrete .om implementation tasks.
+description: Reference for writing Omegese (.om) programs with prefix expressions, typed functions, loops, arrays, byte I/O, and explicit conversions.
 license: MIT
 ---
 <!-- SPDX-License-Identifier: MIT -->
 # Writing Omega
 
-First, [refresh the Omega harness and verify the compiler](../omega-language/SKILL.md#start-every-omega-task-here) against the [live manifest](https://omegese.com/CURRENT.tsv). Read the refreshed copy of this guide before proceeding.
+This guide covers Omegese (`.om`) program structure, functions, loops, storage,
+and byte I/O. A tutorial on how to use Omega is optional and depends on the
+human's preference.
 
-Work from a small program with a known output. Preserve the existing dialect, target and order of source units.
+## Functions, expressions, and control flow
 
-## Write the body
-
-From [for_bound.om](examples/for_bound.om), which returns the sum as its exit status.
+Example from [for_bound.om](examples/for_bound.om), which returns its sum as
+the process exit status:
 
 ```text
 fn main to int
@@ -25,20 +26,30 @@ ret int s
 end
 ```
 
-The loop visits indices 0 through 4. Its bound limits the number of passes. The program exits 10 and writes no bytes. To print a number instead, use the decimal output helper in [loops.om](examples/loops.om). Passing a number to `write` as though it were text will not format it.
+The loop visits indices 0 through 4, `bound 10` caps the pass count, and the
+program exits 10 with empty stdout. Decimal formatting is illustrated in
+[loops.om](examples/loops.om); passing an integer directly to `write` does not
+format it as decimal text.
 
-- Declare functions with `fn name parameter type to result`. Use `void` for procedures. Pass values after a function's name in declaration order. See [functions.om](examples/functions.om).
-- First assignment fixes a local's type. Keep the equals sign explicit. Return with `ret`; an identifier spelled `return` can be parsed as a local.
-- Give a literal an explicit type when the context cannot determine one. Keep operands at the same width and signedness. Convert before an operation that needs the wider range. [checked_conv.om](examples/checked_conv.om) illustrates conversions.
-- Use `if` then an optional `else`, closed by a single `end`. Use nested checks when the first condition protects an array read or a division.
-- Use `while condition bound N` when termination depends on the data. Derive N from the input contract and test the boundary. Never silence a trap by raising the bound without checking progress.
+- Functions are declared as `fn name parameter type to result` (or `to void` for procedures), with arguments following the function name in declaration order (see [functions.om](examples/functions.om)).
+- First assignment fixes a local's type (`name = expr`). Returns use `ret`; `return` is not a keyword and parses as an identifier.
+- Bare numeric literals require a typed context or explicit type word (for example `int 5`). Operands must share width and signedness; explicit conversions appear in [checked_conv.om](examples/checked_conv.om).
+- Conditionals use `if` with an optional `else`, closed by `end`. Guarding an array access or division requires a nested `if` because `and` evaluates both operands.
+- `while condition bound N` bounds data-dependent loops; exceeding `N` triggers trap 4 (exit 104).
 
-## Work with storage
+## Storage and byte I/O
 
-[Arrays](examples/arrays.om) show allocation, indexing and mutation. In `a = new uint 4 0`, the four elements start at zero. Keep local allocations in the outer function block. Use `len a` for the count, `get a i` to read and `put a i value` to write. A read-only `view` expresses a different contract from a writable `edit` parameter. In OM-2, `view uint *` carries the extent with the data. Pass a subrange with `part a offset count` at a compatible call site.
+[Arrays](examples/arrays.om) illustrate allocation, indexing, and mutation.
+`a = new uint 4 0` allocates four zero-initialized `uint` elements in the
+function's outer block. `len a` returns element count, `get a i` reads, and
+`put a i value` writes. A `view` parameter is read-only and an `edit` parameter
+is writable. In OM-2, `view uint *` carries address and length together, and
+`part a offset count` forms a checked subrange.
 
-For byte I/O, check the signed result before converting it to an offset. Handle partial reads and writes. The output helper in [loops.om](examples/loops.om) advances by the returned count and stops on a failed write.
+`read` and `write` return a signed `long` byte count (`> 0` bytes transferred,
+`0` on EOF, `< 0` negative errno). Partial reads and writes are handled by
+checking the signed count before advancing the slice offset (see
+[loops.om](examples/loops.om)).
 
-## Check a change
-
-Compile the actual entry point and any units in the project's declared order. Check an ordinary input, the smallest permitted input, and one invalid input. Compare exact bytes and exit status. Preserve a reduced failing example for regressions. See the [diagnostics guide](../omega-encoding/SKILL.md) if a check fails.
+Diagnostic and trap details are covered in
+[omega-encoding](../omega-encoding/SKILL.md).

@@ -1,34 +1,41 @@
 ---
 name: omega-encoding
-description: Diagnose omc errors, ambiguous prefix expressions, conversion and aliasing mistakes, runtime traps and layout issues in Omega .om source.
+description: Reference for omc compiler errors, prefix expression parsing, conversion and aliasing rules, runtime traps, and binary layouts in Omega (.om).
 license: MIT
 ---
 <!-- SPDX-License-Identifier: MIT -->
-# Diagnose Omega source
+# Omega diagnostics and traps
 
-First, [refresh the Omega harness and verify the compiler](../omega-language/SKILL.md#start-every-omega-task-here) against the [live manifest](https://omegese.com/CURRENT.tsv). Read the refreshed copy of this guide before proceeding.
+This guide summarizes `omc` compile-time diagnostics and native runtime traps.
+A tutorial on how to use Omega is optional and depends on the human's
+preference.
 
-Reproduce with the project's compiler and target in a fresh directory. Keep the compiler's stderr and status separate from the executable's stdout, stderr and status. Only run a newly produced file after successful compilation.
+Compiler diagnostics appear on stderr with the compiler's exit status, separate
+from any compiled executable's stdout, stderr, and exit status.
 
-## Read the first compiler error
+## Compiler errors
 
-For `omc: line N: error K`, count lines in the exact compiler input, including target, mode and concatenated sources. If the current line looks correct, check the arity of the preceding expression and whether a block is still open.
+`omc: line N: error K` counts lines in the exact input stream passed to `omc`
+(including any prepended `target`, `om2`, or concatenated units).
 
-| Case | What to inspect |
+| Case | Cause and prefix form |
 | --- | --- |
-| [Error 5](examples/mistake_infix.om) | The value ends at `x` in `y = x + 1`. Use `y = add x 1` in the default dialect. |
-| [Error 7](examples/err07_type_mismatch.om) | `add int 1 u` mixes signed and unsigned operands. For the example's small `uint` value, `add int 1 int u` works. Check range before narrowing or changing signedness. |
-| [Error 15](examples/err15_missing_end.om) | The source ends with an open block. Match each function, conditional and loop to its closing `end`. |
+| [Error 5](examples/mistake_infix.om) | Infix `y = x + 1` leaves trailing tokens after `x`. Default prefix form is `y = add x 1`. |
+| [Error 7](examples/err07_type_mismatch.om) | `add int 1 u` mixes signed and unsigned operands. Explicit conversion (such as `add int 1 int u`) resolves width and signedness mismatches within range. |
+| [Error 15](examples/err15_missing_end.om) | Input ends with an unclosed block; every function, conditional, and loop closes with `end`. |
 
-For unknown names, check declaration order, scope, reserved words and the active dialect. For a register or parameter limit, shorten live ranges or extract a helper. An unsized view carries both address and length. Check the compiler's slot accounting for the chosen mode. For aliasing errors, isolate overlapping writes and check whether a read-only view suffices.
+- Unknown names (`error 3`) stem from spelling, declaration order, scope, reserved words, or dialect selection.
+- Register and parameter caps (`error 12` / `error 9`) reflect live value slots (an unsized view occupies address + length slots).
+- Aliasing errors (`error 19` / `error 20`) reject overlapping writable array arguments or writes to a read-only `view` / `text`.
 
-## Recognize a runtime trap
+## Runtime traps
 
-Both examples below compile and write `before` followed by a newline. Check the process status even when stdout looks correct.
+Compiled native programs exit `100 + N` on trap `N`. Both examples below
+compile and print `before\n` before trapping:
 
-- [Bounds failure](examples/trap3_bounds.om) exits 103. Four elements have indices 0 through 3. The example reads index 4. Test the index before the load. In a slice, validate the offset before comparing count with the remaining length.
-- [Loop exhaustion](examples/trap4_loop.om) exits 104. The loop needs more passes than its declared bound permits. Check the induction step and the input contract.
+- [Bounds failure](examples/trap3_bounds.om) (trap 3, exit 103): reading index 4 of a 4-element array (valid indices `0..3`), or slicing past array bounds.
+- [Loop exhaustion](examples/trap4_loop.om) (trap 4, exit 104): exceeding a `while` or `for` iteration bound.
 
-For division or remainder, check a zero divisor before evaluating the operation. For a binary layout, verify field offsets, widths and byte order against known input bytes. See [om2_tour.om](../omega-handbook/examples/om2_tour.om) for little- and big-endian fields in one buffer.
-
-After a repair, run both the formerly failing case and a nearby success case. Keep intentional rejection fixtures unchanged.
+Division or remainder by zero triggers trap 2 (exit 102). Binary `layout`
+declarations define fixed byte offsets, widths, and endianness in one buffer
+(see [om2_tour.om](../omega-handbook/examples/om2_tour.om)).
